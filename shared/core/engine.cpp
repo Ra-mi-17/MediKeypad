@@ -481,6 +481,25 @@ void Engine::buildJapanese() {
   if (all && optPredict_) addHistoryPredictions(key, consumed, t.size() <= 1 ? 6 : 3);
   // 打ちかけ（1語にまとまらない）なら予測を、完成した語なら同音語を先に見せる
   const bool complete = !conv.empty() && conv[0].pieces.size() == 1;
+  // 濁点・小書きを省いた入力を1語として補う（たいちようえん → 大腸炎）
+  std::vector<std::pair<int, std::pair<const Entry *, uint32_t>>> fuzzy;
+  if (optFuzzy_ && key.size() >= 4) {
+    lattice_->prefixes(key, 0, true, [&](size_t end, uint32_t ki, int subs) {
+      if (subs == 0 || end != key.size()) return;
+      for (const Entry *e = dict_->entriesBegin(ki); e != dict_->entriesEnd(ki); e++)
+        if (e->flag() < kSymbol) fuzzy.push_back({lattice_->adjustedCost(*e, optMedical_) + subs * 500, {e, ki}});
+    });
+    const size_t n = std::min<size_t>(fuzzy.size(), 5);
+    std::partial_sort(fuzzy.begin(), fuzzy.begin() + n, fuzzy.end(), [](auto &a, auto &b) { return a.first < b.first; });
+    fuzzy.resize(n);
+  }
+  auto addFuzzy = [&](size_t i) {
+    auto [e, ki] = fuzzy[i].second;
+    std::string w = lattice_->surfaceOf(*e, ki);
+    const uint8_t fl = e->flag() == kMedical ? MK_F_MEDICAL : 0;
+    addCandidate({w, consumed, fl, "", {{std::string(dict_->key(ki)), w, dict_->lid(*e), dict_->rid(*e), fl}}});
+  };
+  if (!complete && !fuzzy.empty() && fuzzy[0].second.first->flag() == kMedical) addFuzzy(0);
   if (all && optPredict_ && t.size() >= 4 && !complete) {
     const size_t before = cands_.size();
     addDictionaryPredictions(key, consumed);
@@ -496,22 +515,7 @@ void Engine::buildJapanese() {
     if (all && optPredict_ && t.size() >= 2) addDictionaryPredictions(key, consumed);
   }
   addSpecials(t, consumed);
-  if (optFuzzy_ && key.size() >= 4) {  // 濁点・小書きを省いた入力を1語として補う
-    std::vector<std::pair<int, std::pair<const Entry *, uint32_t>>> v;
-    lattice_->prefixes(key, 0, true, [&](size_t end, uint32_t ki, int subs) {
-      if (subs == 0 || end != key.size()) return;
-      for (const Entry *e = dict_->entriesBegin(ki); e != dict_->entriesEnd(ki); e++)
-        if (e->flag() < kSymbol) v.push_back({lattice_->adjustedCost(*e, optMedical_) + subs * 500, {e, ki}});
-    });
-    const size_t n = std::min<size_t>(v.size(), 5);
-    std::partial_sort(v.begin(), v.begin() + n, v.end(), [](auto &a, auto &b) { return a.first < b.first; });
-    for (size_t i = 0; i < n; i++) {
-      auto [e, ki] = v[i].second;
-      std::string w = lattice_->surfaceOf(*e, ki);
-      const uint8_t fl = e->flag() == kMedical ? MK_F_MEDICAL : 0;
-      addCandidate({w, consumed, fl, "", {{std::string(dict_->key(ki)), w, dict_->lid(*e), dict_->rid(*e), fl}}});
-    }
-  }
+  for (size_t i = 0; i < fuzzy.size(); i++) addFuzzy(i);
   for (size_t i = 4; i < conv.size(); i++) addConv(i);
   for (int s = 1; s < 4; s++) {
     auto q = words_[s].equal_range(key);

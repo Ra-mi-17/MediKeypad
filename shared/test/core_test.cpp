@@ -63,7 +63,7 @@ int main(int argc, char **argv) {
   CHECK(type(e, "しんきんこ").find("心筋梗塞") <= 2);
   CHECK(type(e, "しんきんこうそく").find("ｼﾝｷﾝｺｳｿｸ") >= 0);
   CHECK(type(e, "ひようせいはいえん").c.size() > 3);
-  CHECK(type(e, "たいちようえん").find("大腸炎") >= 0);  // 濁点・小書きなし
+  { int p = type(e, "たいちようえん").find("大腸炎"); CHECK(p >= 0 && p < 3); }  // 濁点・小書きなし
   CHECK(type(e, "12*3=").c[0].s == "36");
   CHECK(type(e, "(1.5+2)/7=").c[0].s == "0.5");
   CHECK(type(e, "120/80").find("血圧120/80mmHg") >= 0);

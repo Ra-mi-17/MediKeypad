@@ -47,7 +47,7 @@ function field() {
 }
 function start(settings = {}) {
   if (!debug) sh(`pm clear ${PKG}; ime enable ${IME}`);  // 配布版は中のファイルに触れないので丸ごと初期化する
-  else sh(`am force-stop ${PKG}; run-as ${PKG} sh -c 'rm -rf files/learning files/settings.json shared_prefs/recent.xml; echo ${Buffer.from(JSON.stringify(settings)).toString('base64')} | base64 -d > files/settings.json'`);
+  else sh(`am force-stop ${PKG}; run-as ${PKG} sh -c 'mkdir -p files; rm -rf files/learning files/settings.json shared_prefs/recent.xml; echo ${Buffer.from(JSON.stringify(settings)).toString('base64')} | base64 -d > files/settings.json'`);
   sh(`ime set ${IME}; am start -W -n ${PKG}/.settings.MainActivity`); sleep(1500);
   sh('uiautomator dump /sdcard/u.xml'); const b = sh('cat /sdcard/u.xml').match(/class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
   sh(`input tap ${(+b[1] + +b[3]) >> 1} ${(+b[2] + +b[4]) >> 1}`); sleep(1300); measure();
@@ -76,6 +76,14 @@ const tests = {
   english() {
     start(); use('ja_flick'); type('{mode}'); use('en_qwerty');
     shot('english'); type('fever'); type('{space}'); type('{space}'); check('自動大文字とピリオド', 'Fever. ');
+  },
+  extra() {
+    if (!debug) return;
+    start({ toggleInput: true }); use('ja_flick'); type('かかか'); check('連打入力', 'く'); type('{enter}');
+    type('{num}'); use('num_flick'); type('120'); type('/'); type('80'); check('数字の未確定', 'く120/80'); shot('numbers'); type('{enter}'); type('{main}'); use('ja_flick');
+    type('{mode}'); use('en_qwerty'); type('{shift}{shift}'); type('ECG'.toLowerCase()); check('大文字固定', /ECG$/); type('{space}'); type('{mode}'); use('ja_flick');
+    const [x, y] = pos(layout.keys.find(k => k.a === 'backspace')); sh(`input swipe ${x} ${y} ${x - 60 * density} ${y} 80`); sleep(400); check('左フリックで行頭まで削除', '');
+    type('たいちようえん'); type('{space}{space}{enter}'); check('濁点の省略を補う', '大腸炎');
   },
   panels() {
     start(); use('ja_flick');
