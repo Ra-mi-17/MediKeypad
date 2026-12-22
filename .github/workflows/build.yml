@@ -41,11 +41,11 @@ jobs:
         with: { name: ios-ipa, path: out/MediKeypad.ipa }
   ios-test:
     name: iOS（${{ matrix.name }}で操作試験）
-    runs-on: macos-latest
+    runs-on: ${{ matrix.os }}   # OSの版を変えて試験する（Macの枠が片方埋まっていても進む）
     strategy:
       fail-fast: false
       matrix:
-        include: [{ name: iPhone, match: "iPhone 1[67]" }, { name: iPad, match: "iPad Pro 11" }]
+        include: [{ name: iPhone, match: "iPhone 1[67]", os: macos-26 }, { name: iPad, match: "iPad Pro 11", os: macos-15 }]
     steps:
       - uses: actions/checkout@v5
       - run: gunzip -k shared/dict/medikeypad.dic.gz && brew install xcodegen && cd ios && xcodegen
