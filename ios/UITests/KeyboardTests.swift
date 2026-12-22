@@ -42,8 +42,8 @@ final class KeyboardTests: XCTestCase {
         for _ in 0..<5 {
             if k.waitForExistence(timeout: 8) { return }
             // 初回だけ出るキーボードの説明を閉じ、次のキーボードへ切り替える
-            for b in ["Continue", "続ける"] where app.buttons[b].exists { app.buttons[b].tap() }
-            for b in ["Next keyboard", "Next Keyboard"] where app.buttons[b].exists { app.buttons[b].firstMatch.tap(); break }   // 標準キーボードの切り替えキー
+            for b in ["Continue", "続ける"] where app.buttons[b].exists { app.buttons[b].firstMatch.tap() }
+            for b in ["次のキーボード", "Next keyboard", "Next Keyboard"] where app.buttons[b].exists { app.buttons[b].firstMatch.tap(); break }   // 標準キーボードの切り替えキー
         }
         shot("no_keyboard"); XCTFail("キーボードが出ません\n" + app.debugDescription)
     }
