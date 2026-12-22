@@ -22,8 +22,6 @@
 
 ### iPhone・iPad（iOS / iPadOS 16以降）
 
-> iPhone・iPad版は、いま 1.0.0 です。Android版 1.1.0 で入った変更（閉じるボタン、位置と高さの調節、新しい見た目の設定）は、次の更新で入ります。
-
 iOSはApp Store以外のアプリを直接インストールできません。**パソコンと、ご自身のApple IDでの署名が必要**です。
 
 1. パソコンに [AltStore](https://altstore.io) または [Sideloadly](https://sideloadly.io) を入れます。
