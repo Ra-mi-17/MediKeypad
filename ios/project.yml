@@ -7,8 +7,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.1.1"
-    CURRENT_PROJECT_VERSION: "10101"
+    MARKETING_VERSION: "1.1.2"
+    CURRENT_PROJECT_VERSION: "10102"
     CLANG_CXX_LANGUAGE_STANDARD: c++17
     GCC_OPTIMIZATION_LEVEL: "2"        # 変換エンジンはデバッグ構成でも最適化する
     SWIFT_OBJC_BRIDGING_HEADER: Shared/Bridging.h

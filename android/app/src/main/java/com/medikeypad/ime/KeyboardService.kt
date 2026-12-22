@@ -40,7 +40,10 @@ class KeyboardService : InputMethodService(), KeysView.Host {
     private var japanese = true
     private var page = "main"            // main / num / sym / sym2
     private var shift = 0                // 0:小文字 1:次の1文字だけ大文字 2:大文字固定
-    private var direct = false           // パスワード・URL など、変換せず直接入力する欄
+    private var plain = false            // パスワード・メールアドレス・数字など、変換しない欄
+    private var url = false              // URL の欄。ブラウザの検索欄を兼ねるので、日本語なら変換する
+    private var kept: Boolean? = null    // 変換しない欄に入る前の言語（true: 日本語）
+    private val direct get() = plain || url && !japanese   // 変換せず直接入力する
     private var secret = false           // 学習・履歴を残さない欄
     private var adjusting = false        // 位置と高さを調節中
     private var dismissed = false        // 次の語の予測をたたんで、メニューを出している
@@ -95,10 +98,10 @@ class KeyboardService : InputMethodService(), KeysView.Host {
             (cls == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
         val numeric = cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME
         secret = password || info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
-        val wasDirect = direct
-        direct = password || numeric || cls == InputType.TYPE_NULL || (text && variation in setOf(InputType.TYPE_TEXT_VARIATION_URI, InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS))
+        url = text && variation == InputType.TYPE_TEXT_VARIATION_URI
+        plain = password || numeric || cls == InputType.TYPE_NULL || (text && variation in setOf(InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS))
         if (!restarting) { engine.clear(); engine.resetContext(); selected = -1; adjusting = false; dismissed = false; root?.showPanel(null) }
-        if (direct && !numeric && !wasDirect) japanese = false else if (!direct && wasDirect) japanese = true
+        if (!plain) { japanese = kept ?: japanese; kept = null } else if (!numeric && kept == null) { kept = japanese; japanese = false }
         page = if (numeric) "num" else "main"
         shift = 0; applySettings(); autoCapitalize(); refresh()
     }

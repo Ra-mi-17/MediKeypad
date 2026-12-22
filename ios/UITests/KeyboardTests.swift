@@ -77,6 +77,10 @@ final class KeyboardTests: XCTestCase {
         tap(app, "あ", "space"); var want = text(); XCTAssertFalse(want.isEmpty); tap(app, "か"); want += "か"; XCTAssertEqual(text(), want); shot("web")
         tap(app, "enter"); XCTAssertEqual(text(), want); tap(app, "backspace"); want.removeLast(); XCTAssertEqual(text(), want)
         tap(app, "mode", "a", "space"); XCTAssertEqual(text().replacingOccurrences(of: "\u{a0}", with: " ").lowercased(), want + "a ")
+        // URLの欄: 言語はそのままで、日本語なら変換し、英字は直接入力する
+        tap(app, "mode"); let u = app.webViews.textFields.firstMatch; focus(app, key: "mk-あ", u); tap(app, "あ"); sleep(1); shot("url")
+        XCTAssertFalse(app.descendants(matching: .any)["mk-item-絵文字"].exists)
+        tap(app, "space", "enter"); sleep(1); let v = u.value as? String ?? ""; XCTAssertFalse(v.isEmpty); tap(app, "mode", "a"); sleep(1); XCTAssertEqual(u.value as? String, v + "a")
     }
     /// 確定と次の操作が続けて起こる場面で、文字の順番が保たれるか
     func test1Order() {
@@ -105,11 +109,10 @@ final class KeyboardTests: XCTestCase {
     func test3Place() {
         let app = launch(); enableKeyboard(app); focus(app, key: "mk-あ")
         func e(_ s: String) -> XCUIElement { app.descendants(matching: .any)[s].firstMatch }
-        let before = e("mk-あ").frame.minY, c = e("mk-item-コピー履歴").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        c.press(forDuration: 0.05, thenDragTo: c.withOffset(CGVector(dx: -230, dy: 0))); sleep(1)
+        let before = e("mk-あ").frame.minY
         e("mk-item-位置・高さ").tap(); sleep(1); shot("adjust")
         for _ in 0..<4 { e("mk-item-上へ").tap() }
-        sleep(1); XCTAssertEqual(e("mk-あ").frame.minY, before - 32, accuracy: 2); shot("raised")
+        sleep(1); shot("raised"); XCTAssertEqual(e("mk-あ").frame.minY, before - 32, accuracy: 2)
         tap(app, "あ", "enter"); XCTAssertEqual(value(app), "あ"); shot("predictions")
         if e("mk-item-メニュー").exists { e("mk-item-メニュー").tap(); sleep(1); XCTAssertTrue(e("mk-item-絵文字").exists) }
         e("mk-close").tap(); sleep(2); XCTAssertFalse(e("mk-あ").exists); shot("closed")
@@ -121,8 +124,8 @@ final class KeyboardTests: XCTestCase {
     }
     func test4Settings() {
         let app = launch(); app.staticTexts["見た目"].tap(); sleep(1); shot("look")
-        app.descendants(matching: .any)["preview"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.45)).tap(); sleep(1); shot("look_color")
-        XCTAssertTrue(app.buttons["機能キー"].isSelected || app.buttons["文字キー"].isSelected)
+        app.descendants(matching: .any)["preview"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap(); sleep(1); shot("look_color")
+        XCTAssertTrue(app.buttons["文字キー"].isSelected)
         let red = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'color-'")).element(boundBy: 21); red.tap(); sleep(1); XCTAssertTrue(red.isSelected); shot("look_painted")
         app.buttons["元に戻す"].tap(); sleep(1); XCTAssertFalse(red.isSelected)
         for (n, i) in [("背景", "look_bg"), ("形", "look_shape"), ("高さ", "look_height"), ("テーマ", "look")] { app.segmentedControls.buttons[n].firstMatch.tap(); sleep(1); shot(i) }

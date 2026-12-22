@@ -42,16 +42,24 @@ function cmd(c) {  // c: 文字、または {動作}
 }
 const type = s => { sh((s.match(/\{[^}]+\}|./gu) ?? []).map(cmd).join('; ')); sleep(350); };
 const bar = x => { sh(`input tap ${Math.round(x * density)} ${barY()}`); sleep(400); };
+let at = '';   // 'page': ブラウザのアドレス欄を除いた、ページの中の入力欄
+const fields = () => { sh('uiautomator dump /sdcard/u.xml'); return (sh('cat /sdcard/u.xml').match(/<node[^>]*class="android.widget.EditText"[^>]*>/g) ?? []).filter(n => at !== 'page' || !/resource-id="[^"]*:id\/url_/.test(n)); };
+function tapField() {
+  for (let i = 0; i < 5; i++) {
+    const b = fields()[0]?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+    if (b) { sh(`input tap ${(+b[1] + +b[3]) >> 1} ${(+b[2] + +b[4]) >> 1}`); sleep(1300); measure(); return; } sleep(1000);
+  }
+  throw Error('入力欄が見つかりません');
+}
 function field() {
-  for (let i = 0; i < 4; i++) { try { sh('uiautomator dump /sdcard/u.xml'); const x = sh('cat /sdcard/u.xml'); const m = x.match(/<node[^>]*class="android.widget.EditText"[^>]*>/); if (m) return m[0].match(/ text="([^"]*)"/)[1].replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replaceAll('&amp;', '&'); } catch { /* 再試行 */ } sleep(400); }
+  for (let i = 0; i < 4; i++) { try { const m = fields(); if (m.length) return m[0].match(/ text="([^"]*)"/)[1].replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replaceAll('&amp;', '&'); } catch { /* 再試行 */ } sleep(400); }
   throw Error('入力欄が見つかりません');
 }
 function start(settings = {}) {
   if (!debug) sh(`pm clear ${PKG}; ime enable ${IME}`);  // 配布版は中のファイルに触れないので丸ごと初期化する
   else sh(`am force-stop ${PKG}; run-as ${PKG} sh -c 'mkdir -p files; rm -rf files/learning files/settings.json shared_prefs/recent.xml; echo ${Buffer.from(JSON.stringify(settings)).toString('base64')} | base64 -d > files/settings.json'`);
   sh(`ime set ${IME}; am start -W -n ${PKG}/.settings.MainActivity`); sleep(1500);
-  sh('uiautomator dump /sdcard/u.xml'); const b = sh('cat /sdcard/u.xml').match(/class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
-  sh(`input tap ${(+b[1] + +b[3]) >> 1} ${(+b[2] + +b[4]) >> 1}`); sleep(1300); measure();
+  at = ''; tapField();
 }
 let bad = 0;
 const check = (name, want, got = field()) => { const ok = want instanceof RegExp ? want.test(got) : got === want; if (!ok) bad++; console.log(`${ok ? 'OK  ' : 'NG  '}${name}: ${JSON.stringify(got)}${ok ? '' : ' 期待: ' + want}`); };
@@ -90,6 +98,21 @@ const tests = {
     type('{mode}'); use('en_qwerty'); type('{shift}{shift}'); type('ECG'.toLowerCase()); check('大文字固定', /ECG$/); type('{space}'); type('{mode}'); use('ja_flick');
     const [x, y] = pos(layout.keys.find(k => k.a === 'backspace')); sh(`input swipe ${x} ${y} ${x - 60 * density} ${y} 80`); sleep(400); check('左フリックで行頭まで削除', '');
     type('たいちようえん'); type('{space}{space}{enter}'); check('濁点の省略を補う', '大腸炎');
+  },
+  browser() {   // アドレス欄（検索欄を兼ねる）と、変換しない欄。Chrome がなければ、エミュレーターの試験用ブラウザを使う
+    const chrome = /com\.android\.chrome$/m.test(sh('pm list packages')), app = chrome ? 'com.android.chrome/com.google.android.apps.chrome.Main' : 'org.chromium.webview_shell/.WebViewBrowserActivity';
+    start(); use('ja_flick'); console.log('--  ' + app);
+    // 初回の案内を出さない（試験用のエミュレーターだけ）
+    if (chrome) sh("am set-debug-app --persistent com.android.chrome; echo 'chrome --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line; pm grant com.android.chrome android.permission.POST_NOTIFICATIONS");
+    const open = html => { sh(`am force-stop ${app.split('/')[0]}; am start -W -n ${app} -a android.intent.action.VIEW -d '${html}'`); sleep(3000); };
+    open('about:blank'); at = ''; tapField(); shot('url_start');
+    type('しんきんこうそく'); shot('url_candidates'); check('アドレス欄の未確定', /しんきんこうそく/); type('{space}{enter}'); check('アドレス欄で変換', /^心筋梗塞/); shot('url_done');
+    type('{mode}'); use('en_qwerty'); type('a.b'); check('アドレス欄の英字は直接入力', /^心筋梗塞a\.b/); type('{mode}'); use('ja_flick');
+    open('data:text/html,<meta%20name=viewport%20content=width=device-width><input%20type=email%20style=font-size:40px;margin-top:20px;width:90%>'); at = 'page'; tapField(); shot('email');
+    use('en_qwerty'); type('a.b'); check('メールアドレス欄は英字の直接入力', 'a.b');
+    open('data:text/html,<meta%20name=viewport%20content=width=device-width><input%20type=search%20style=font-size:40px;margin-top:20px;width:90%>'); tapField(); shot('page_search');
+    use('ja_flick'); type('しんきんこうそく{space}{enter}'); check('ページの中の検索欄（日本語に戻る）', '心筋梗塞');
+    at = ''; sh(`am force-stop ${app.split('/')[0]}`);
   },
   panels() {
     start(); use('ja_flick');

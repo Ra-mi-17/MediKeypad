@@ -4,7 +4,7 @@ import WebKit
 
 /// 自動テスト用: Webページの入力欄
 struct WebField: UIViewRepresentable {
-    func makeUIView(context: Context) -> WKWebView { let v = WKWebView(); v.loadHTMLString("<meta name=viewport content='width=device-width'><textarea aria-label=web rows=4 style='width:90%;font-size:24px'></textarea>", baseURL: nil); return v }
+    func makeUIView(context: Context) -> WKWebView { let v = WKWebView(); v.loadHTMLString("<meta name=viewport content='width=device-width'><textarea aria-label=web rows=4 style='width:90%;font-size:24px'></textarea><input type=url aria-label=url style='width:90%;font-size:24px'>", baseURL: nil); return v }
     func updateUIView(_ v: WKWebView, context: Context) {}
 }
 #endif
