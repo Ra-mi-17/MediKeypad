@@ -77,6 +77,11 @@ const tests = {
     start(); use('ja_flick'); type('{mode}'); use('en_qwerty');
     shot('english'); type('fever'); type('{space}'); type('{space}'); check('自動大文字とピリオド', 'Fever. ');
   },
+  order() {   // 確定と次の操作が続く場面で、文字の順番が保たれるか
+    start({}); use('ja_flick'); type('しんきん{space}'); const w = field(); type('、'); check('変換中に句読点', w + '、');
+    type('しんきん{space}'); type('あ'); check('変換中に次の文字', w + '、' + w + 'あ'); type('{enter}');
+    type('あ{enter}{undo}'); check('取り消して入れ直す', w + '、' + w + 'ああ');
+  },
   extra() {
     if (!debug) return;
     start({ toggleInput: true }); use('ja_flick'); type('かかか'); check('連打入力', 'く'); type('{enter}');
