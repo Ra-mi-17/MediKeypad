@@ -697,7 +697,8 @@ void Engine::learnNext(const std::string &key, const std::string &surf, uint16_t
 void Engine::learn(const std::vector<Piece> &pieces) {
   const int64_t now = nowSec();
   if (mode_ == MK_ENGLISH || (pieces.size() == 1 && pieces[0].lid == 0)) {
-    if (optLearn_) { learnWord(pieces[0].key, pieces[0].surf, 0, 0, true, now); learnNext(pieces[0].key, pieces[0].surf, 0, 0, now); unsaved_++; }
+    const bool ascii = std::all_of(pieces[0].key.begin(), pieces[0].key.end(), [](unsigned char c) { return c < 0x80; });
+    if (optLearn_ && ascii) { learnWord(pieces[0].key, pieces[0].surf, 0, 0, true, now); learnNext(pieces[0].key, pieces[0].surf, 0, 0, now); unsaved_++; }
     ctxSurf_ = pieces[0].surf; ctxRid_ = 0;
     return;
   }

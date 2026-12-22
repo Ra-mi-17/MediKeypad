@@ -22,6 +22,9 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v5
+      # 部品の配布元が一時的に応答しないことがあるので、取得だけ先に試して失敗したらやり直す
+      - run: for i in 1 2 3; do ./gradlew :app:dependencies -q > /dev/null && break; sleep 15; done
+        working-directory: android
       - run: ./gradlew :app:assembleRelease :app:lintRelease --console=plain
         working-directory: android
       # 配布用の署名鍵はGitHubに置いていないため、ここで出来るのは動作確認用のAPK

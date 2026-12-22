@@ -325,17 +325,21 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
         let a = settings.ai[i], model = settings.aiModel
         root.show(panel: Panel(palette).title(a.name).body("処理しています…").bar(.init(label: "中止") { [unowned self] in closePanel() }))
         task = Task { @MainActor [weak self] in
-            do {
-                let text = try await Claude.run(a.prompt, target, model: model)
-                guard let self, !Task.isCancelled else { return }
-                root.show(panel: Panel(palette).title(a.name).body(text).bar(back,
-                    .init(label: "コピー") { [unowned self] in UIPasteboard.general.string = text; closePanel() },
-                    .init(label: "追記") { [unowned self] in if selection { proxy.adjustTextPosition(byCharacterOffset: 1) }; insert(text); closePanel() },
-                    .init(label: "置き換え", accent: true) { [unowned self] in replace(text, target, selection) }))
-            } catch {
-                guard let self, !Task.isCancelled else { return }
-                root.show(panel: Panel(palette).title(a.name).body(error.localizedDescription).bar(back, .init(label: "やり直す", accent: true) { [unowned self] in runAi(i, target, selection) }))
-            }
+            let r: Result<String, Error>
+            do { r = .success(try await Claude.run(a.prompt, target, model: model)) } catch { r = .failure(error) }
+            if !Task.isCancelled { self?.showAi(r, i, target, selection) }
+        }
+    }
+    private func showAi(_ r: Result<String, Error>, _ i: Int, _ target: String, _ selection: Bool) {
+        let name = settings.ai[i].name
+        switch r {
+        case .success(let text):
+            root.show(panel: Panel(palette).title(name).body(text).bar(back,
+                .init(label: "コピー") { [unowned self] in UIPasteboard.general.string = text; closePanel() },
+                .init(label: "追記") { [unowned self] in if selection { proxy.adjustTextPosition(byCharacterOffset: 1) }; insert(text); closePanel() },
+                .init(label: "置き換え", accent: true) { [unowned self] in replace(text, target, selection) }))
+        case .failure(let e):
+            root.show(panel: Panel(palette).title(name).body(e.localizedDescription).bar(back, .init(label: "やり直す", accent: true) { [unowned self] in runAi(i, target, selection) }))
         }
     }
     private func replace(_ text: String, _ target: String, _ selection: Bool) {

@@ -83,7 +83,11 @@ std::string toKey(std::u32string_view s) {
 
 std::u32string keyToKana(std::string_view k) {
   std::u32string o;
-  for (unsigned char b : k) o += b < 0x80 ? b : b <= 0xd5 ? char32_t(0x3041 + b - 0x80) : kSym[b - 0xd6];
+  for (unsigned char b : k) {
+    if (b < 0x80) o += b;
+    else if (b <= 0xd5) o += char32_t(0x3041 + b - 0x80);
+    else if (b - 0xd6u < kSym.size()) o += kSym[b - 0xd6];
+  }
   return o;
 }
 
