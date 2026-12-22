@@ -626,3 +626,81 @@
 ていち	低値	low
 きじゅんちない	基準値内	within normal limits
 せいじょうはんい	正常範囲	normal range
+# 所見・画像・投与経路の補強
+はいや	肺野	lung field
+りょうそくはいや	両側肺野	bilateral lung fields
+りょうはいや	両肺野	both lung fields
+うはいや	右肺野	right lung field
+さはいや	左肺野	left lung field
+りょうかはいや	両下肺野	both lower lung fields
+みぎかはいや	右下肺野	right lower lung field
+ひだりかはいや	左下肺野	left lower lung field
+りょうじょうはいや	両上肺野	both upper lung fields
+はいせんぶ	肺尖部	lung apex
+ちょうおん	腸音	bowel sounds
+ちょうおんこうしん	腸音亢進	hyperactive bowel sounds
+ちょうおんげんじゃく	腸音減弱	hypoactive bowel sounds
+たんのうえん	胆嚢炎	cholecystitis
+きゅうせいたんのうえん	急性胆嚢炎	acute cholecystitis
+まんせいたんのうえん	慢性胆嚢炎	chronic cholecystitis
+たんのうけっせき	胆嚢結石	cholecystolithiasis
+たんのうてきしゅつじゅつ	胆嚢摘出術	cholecystectomy
+せんつう	疝痛	colic
+たんせきせんつう	胆石疝痛	biliary colic
+たんせきせんつうほっさ	胆石疝痛発作	biliary colic attack
+けっせつえい	結節影	nodular shadow
+しゅりゅうえい	腫瘤影	mass shadow
+もうじょうえい	網状影	reticular shadow
+りゅうじょうえい	粒状影	granular shadow
+くうどうえい	空洞影	cavitary shadow
+すりがらすえい	すりガラス影	ground-glass opacity
+きょうすいちょりゅう	胸水貯留	pleural effusion
+ふくすいちょりゅう	腹水貯留	ascites
+しんのうすいちょりゅう	心嚢水貯留	pericardial effusion
+しんきょうひ	心胸比	cardiothoracic ratio
+しんきょうかくひ	心胸郭比	cardiothoracic ratio
+はいうっけつ	肺うっ血	pulmonary congestion
+しょうかいじゅしん	紹介受診	referral visit
+しょうかいもと	紹介元	referring facility
+こうせいざい	抗生剤	antibiotic
+けいこうこうせいざい	経口抗生剤	oral antibiotic
+けいこうこうきんやく	経口抗菌薬	oral antimicrobial
+けいこうせっしゅ	経口摂取	oral intake
+きんにくないちゅうしゃ	筋肉内注射	intramuscular injection
+ていきゅうしゅういき	低吸収域	low-density area
+こうきゅうしゅういき	高吸収域	high-density area
+こうしんごういき	高信号域	high-intensity area
+ていしんごういき	低信号域	low-intensity area
+ぞうえいこうか	造影効果	contrast enhancement
+ふくぶへいたんなん	腹部平坦・軟	abdomen flat and soft
+へいたんなん	平坦・軟	flat and soft
+がんけんけつまく	眼瞼結膜	palpebral conjunctiva
+がんきゅうけつまく	眼球結膜	bulbar conjunctiva
+りょうかたいふしゅ	両下腿浮腫	bilateral leg edema
+ひんけつなし	貧血なし	no anemia
+おうだんなし	黄疸なし	no icterus
+あっつうなし	圧痛なし	no tenderness
+しょけんなし	所見なし	no findings
+いじょうなし	異常なし	no abnormality
+とくきすべきことなし	特記すべきことなし	nothing particular
+とっきじこうなし	特記事項なし	nothing particular
+けいびきょう	経鼻鏡	transnasal endoscope
+けいびてき	経鼻的	transnasal
+けいこうてき	経口的	peroral
+けいひてき	経皮的	percutaneous
+けいじょうみゃくてき	経静脈的	intravenous
+けいきかんしてき	経気管支的	transbronchial
+けいにょうどうてき	経尿道的	transurethral
+にゅういんかりょう	入院加療	inpatient treatment
+がいらいふぉろー	外来フォロー	outpatient follow-up
+ぜんしんじょうたいりょうこう	全身状態良好	good general condition
+じんこうこきゅうきかんり	人工呼吸器管理	ventilator management
+りだつ	離脱	weaning
+そうかん	挿管	intubation
+へんけいせいひざかんせつしょう	変形性膝関節症	knee osteoarthritis
+へんけいせいこかんせつしょう	変形性股関節症	hip osteoarthritis
+へんけいせいせきついしょう	変形性脊椎症	spondylosis
+へんけいせいけいついしょう	変形性頸椎症	cervical spondylosis
+ひふそうようしょう	皮膚掻痒症	pruritus
+えすてぃじょうしょう	ST上昇	ST elevation
+えすてぃていか	ST低下	ST depression
