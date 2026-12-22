@@ -74,7 +74,7 @@ final class KeysView: UIView {
         }
     }
 
-    private func key(at p: CGPoint) -> Key? {
+    func key(at p: CGPoint) -> Key? {
         let gx = min(max(p.x / (bounds.width / layout.cols), 0), layout.cols - 0.001), gy = min(max(p.y / (bounds.height / CGFloat(layout.rows)), 0), CGFloat(layout.rows) - 0.001)
         // すき間を押しても、同じ段の一番近いキーに割り当てる
         func gap(_ k: Key) -> CGFloat { gx < k.x ? k.x - gx : gx > k.x + k.w ? gx - k.x - k.w : 0 }

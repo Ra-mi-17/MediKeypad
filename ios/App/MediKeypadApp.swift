@@ -57,7 +57,7 @@ struct HomeView: View {
                 }
                 Section("ためし打ち") { TextField("例: しんきんこうそく", text: $trial, axis: .vertical).lineLimit(2...6).accessibilityIdentifier("trial") }
                 Section {
-                    link("見た目", "色・背景画像・透明度・キーの形") { LookView() }
+                    link("見た目", "テーマ・背景・色・形・キーボードの高さ") { LookView() }
                     link("入力", "フリック／ローマ字、変換、音と振動") { InputView() }
                     link("辞書と学習", "単語登録、追加辞書、AIで用語集を作る") { WordsView() }
                     link("定型文", "SOAP、所見、紹介状などのひな形") { SnippetsView() }

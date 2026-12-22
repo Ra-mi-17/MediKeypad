@@ -25,10 +25,11 @@ struct Snippet: Codable, Equatable { var title: String; var text: String }
 struct AiAction: Codable, Equatable { var name: String; var prompt: String }
 
 struct Settings: Codable, Equatable {
-    var jaLayout = "flick", enLayout = "qwerty", numberRow = false, height = 1.0, heightLandscape = 1.0, oneHanded = "off", flickSensitivity = 1.0
+    var jaLayout = "flick", enLayout = "qwerty", numberRow = false, height = 1.0, heightLandscape = 1.0, bottomGap = 0.0, bottomGapLandscape = 0.0, oneHanded = "off", flickSensitivity = 1.0
     var toggleInput = false, flickGuide = true, haptic = 1, sound = false, medicalLevel = 1, fuzzy = true, learn = true, predict = true, autoCap = true
     var doubleSpace = true, clipboard = true, candidateSize = 1.0, aiModel = "claude-opus-5-6"
-    var ai: [AiAction] = [], snippets: [Snippet] = [], theme = Theme()
+    var ai: [AiAction] = [], snippets: [Snippet] = [], theme = Theme(), myThemes: [Theme] = []
+    var placeAt: Double?   // アプリで位置や高さを変えた時刻。キーボード側で調節した値より新しければ、こちらを使う
 }
 
 /// 設定・ユーザー辞書・背景画像の置き場。アプリが書き、キーボードが読む（App Group）
@@ -84,7 +85,8 @@ enum Store {
         let f = UIGraphicsImageRendererFormat(); f.scale = 1; f.opaque = true
         let img = UIGraphicsImageRenderer(size: size, format: f).image { _ in src.draw(in: CGRect(origin: .zero, size: size)) }
         let name = "bg_\(Int(Date().timeIntervalSince1970)).jpg"
-        for old in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] where old.hasPrefix("bg_") { try? FileManager.default.removeItem(at: dir.appendingPathComponent(old)) }
+        let now = load().theme.image   // 直前の画像は「元に戻す」用に残す
+        for old in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] where old.hasPrefix("bg_") && old != now { try? FileManager.default.removeItem(at: dir.appendingPathComponent(old)) }
         guard let d = img.jpegData(compressionQuality: 0.85), (try? d.write(to: dir.appendingPathComponent(name))) != nil else { return nil }
         return name
     }

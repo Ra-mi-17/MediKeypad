@@ -75,8 +75,8 @@ final class ItemsView: UIScrollView, UIScrollViewDelegate {
             let noteW = i.note.isEmpty ? 0 : width(i.note, noteFont) + 5
             let tw = min(width(i.text, f), b.width - 8 - noteW), x = mode == .list ? b.minX + 14 : b.midX - (tw + noteW) / 2
             let style = NSMutableParagraphStyle(); style.lineBreakMode = .byTruncatingTail
-            (i.text as NSString).draw(with: CGRect(x: x, y: b.midY - f.lineHeight / 2, width: (mode == .list ? b.width - 28 : tw) + 1, height: f.lineHeight + 1), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: [.font: f, .foregroundColor: on ? p.textAccent : p.text, .paragraphStyle: style], context: nil)
-            if noteW > 0 { (i.note as NSString).draw(at: CGPoint(x: x + tw + 5, y: b.midY - noteFont.lineHeight / 2), withAttributes: [.font: noteFont, .foregroundColor: on ? p.textAccent : p.hint]) }
+            (i.text as NSString).draw(with: CGRect(x: x, y: b.midY - f.lineHeight / 2, width: (mode == .list ? b.width - 28 : tw) + 1, height: f.lineHeight + 1), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: [.font: f, .foregroundColor: on ? p.textAccent : i.chip ? p.textSpecial : p.barText, .paragraphStyle: style], context: nil)
+            if noteW > 0 { (i.note as NSString).draw(at: CGPoint(x: x + tw + 5, y: b.midY - noteFont.lineHeight / 2), withAttributes: [.font: noteFont, .foregroundColor: on ? p.textAccent : p.barHint]) }
             if i.marked { (on ? p.textAccent : p.accent).setFill(); UIBezierPath(roundedRect: CGRect(x: x, y: b.maxY - 8, width: tw, height: 2), cornerRadius: 1).fill() }  // 医学用語の印
         }
     }
@@ -92,7 +92,7 @@ final class ItemsView: UIScrollView, UIScrollViewDelegate {
             if elements == nil {
                 elements = zip(items, boxes).enumerated().map { n, v in
                     let e = ItemElement(accessibilityContainer: self)
-                    e.accessibilityLabel = v.0.marked ? v.0.text + "、医学用語" : ["≡": "メニュー", "▾": "候補を広げる", "▴": "候補を閉じる"][v.0.text] ?? v.0.text; e.accessibilityIdentifier = "mk-item-" + v.0.text
+                    e.accessibilityLabel = v.0.marked ? v.0.text + "、医学用語" : ["▾": "候補を広げる", "▴": "候補を閉じる"][v.0.text] ?? v.0.text; e.accessibilityIdentifier = "mk-item-" + v.0.text
                     e.accessibilityTraits = .button; e.accessibilityFrameInContainerSpace = v.1; e.act = { [weak self] in self?.onPick(n) }
                     return e
                 }

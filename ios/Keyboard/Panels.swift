@@ -12,12 +12,12 @@ final class Panel: UIView {
     required init?(coder: NSCoder) { fatalError() }
 
     @discardableResult func title(_ s: String) -> Panel {
-        let l = UILabel(); l.text = s; l.font = .systemFont(ofSize: 12); l.textColor = p.hint; l.numberOfLines = 2; l.setContentHuggingPriority(.required, for: .vertical); l.setContentCompressionResistancePriority(.required, for: .vertical)
+        let l = UILabel(); l.text = s; l.font = .systemFont(ofSize: 12); l.textColor = p.barHint; l.numberOfLines = 2; l.setContentHuggingPriority(.required, for: .vertical); l.setContentCompressionResistancePriority(.required, for: .vertical)
         let v = UIStackView(arrangedSubviews: [l]); v.isLayoutMarginsRelativeArrangement = true; v.layoutMargins = UIEdgeInsets(top: 4, left: 14, bottom: 4, right: 14)
         stack.addArrangedSubview(v); return self
     }
     @discardableResult func body(_ s: String) -> Panel {
-        let t = UITextView(); t.text = s; t.isEditable = false; t.font = .systemFont(ofSize: 17); t.textColor = p.text; t.backgroundColor = .clear; t.textContainerInset = UIEdgeInsets(top: 6, left: 10, bottom: 6, right: 10)
+        let t = UITextView(); t.text = s; t.isEditable = false; t.font = .systemFont(ofSize: 17); t.textColor = p.barText; t.backgroundColor = .clear; t.textContainerInset = UIEdgeInsets(top: 6, left: 10, bottom: 6, right: 10)
         stack.addArrangedSubview(t); return self
     }
     @discardableResult func add(_ v: UIView, height: CGFloat? = nil) -> Panel { stack.addArrangedSubview(v); if let height { v.heightAnchor.constraint(equalToConstant: height).isActive = true }; return self }

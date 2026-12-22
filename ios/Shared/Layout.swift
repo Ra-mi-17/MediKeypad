@@ -19,10 +19,12 @@ final class KeyLayout: Decodable {
 struct Palette {
     let t: Theme
     let bg, bg2, key, keySpecial, accent, text, textSpecial, textAccent, hint, borderColor: UIColor
+    let barText, barHint: UIColor   // 候補欄やパネル（背景の上に直接書く所）の文字色
     init(_ t: Theme) {
         self.t = t
         bg = UIColor(hex: t.bg); bg2 = UIColor(hex: t.bg2); key = UIColor(hex: t.key); keySpecial = UIColor(hex: t.keySpecial); accent = UIColor(hex: t.accent)
         text = UIColor(hex: t.text); textSpecial = UIColor(hex: t.textSpecial); textAccent = UIColor(hex: t.textAccent); hint = UIColor(hex: t.hint); borderColor = UIColor(hex: t.borderColor)
+        barText = UIColor(hex: Colors.readable(t.bg, t.text)); barHint = UIColor(hex: Colors.readable(t.bg, t.hint, 2.5))
     }
     func font(_ size: CGFloat) -> UIFont { .systemFont(ofSize: size, weight: t.bold ? .bold : .regular) }
 }

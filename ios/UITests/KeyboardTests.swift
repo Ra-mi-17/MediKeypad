@@ -66,7 +66,7 @@ final class KeyboardTests: XCTestCase {
     /// iPadなど🌐を出す機種では「↶」キーが🌐になるので、メニューの「取り消し」を使う
     private func undo(_ app: XCUIApplication) {
         let m = app.descendants(matching: .any)["mk-item-取り消し"].firstMatch
-        if !m.exists { app.descendants(matching: .any)["mk-item-≡"].firstMatch.tap(); sleep(1) }
+        if !m.exists { app.descendants(matching: .any)["mk-item-メニュー"].firstMatch.tap(); sleep(1) }
         if m.exists { m.tap() } else { tap(app, "undo") }
     }
     /// Webページの入力欄（電子カルテなど）
@@ -101,8 +101,31 @@ final class KeyboardTests: XCTestCase {
         app.buttons["戻る"].firstMatch.tap(); app.descendants(matching: .any)["mk-item-定型文"].firstMatch.tap(); sleep(1); shot("snippets")
         app.buttons["戻る"].firstMatch.tap(); XCUIDevice.shared.orientation = .landscapeLeft; sleep(2); shot("landscape")
     }
+    /// 閉じるボタンと、位置・高さの調節
+    func test3Place() {
+        let app = launch(); enableKeyboard(app); focus(app, key: "mk-あ")
+        func e(_ s: String) -> XCUIElement { app.descendants(matching: .any)[s].firstMatch }
+        let before = e("mk-あ").frame.minY, c = e("mk-item-コピー履歴").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        c.press(forDuration: 0.05, thenDragTo: c.withOffset(CGVector(dx: -230, dy: 0))); sleep(1)
+        e("mk-item-位置・高さ").tap(); sleep(1); shot("adjust")
+        for _ in 0..<4 { e("mk-item-上へ").tap() }
+        sleep(1); XCTAssertEqual(e("mk-あ").frame.minY, before - 32, accuracy: 2); shot("raised")
+        tap(app, "あ", "enter"); XCTAssertEqual(value(app), "あ"); shot("predictions")
+        if e("mk-item-メニュー").exists { e("mk-item-メニュー").tap(); sleep(1); XCTAssertTrue(e("mk-item-絵文字").exists) }
+        e("mk-close").tap(); sleep(2); XCTAssertFalse(e("mk-あ").exists); shot("closed")
+        focus(app, key: "mk-あ"); XCTAssertEqual(e("mk-あ").frame.minY, before - 32, accuracy: 2)   // 開き直しても残る
+        // アプリで設定し直すと、そちらに戻る
+        e("mk-close").tap(); sleep(1); app.staticTexts["見た目"].tap(); sleep(1); app.buttons["高さ"].tap(); sleep(1); shot("look_place")
+        app.sliders.element(boundBy: 0).adjust(toNormalizedSliderPosition: 0.3); app.sliders.element(boundBy: 0).adjust(toNormalizedSliderPosition: 0)
+        app.navigationBars.buttons.firstMatch.tap(); sleep(1); focus(app, key: "mk-あ"); sleep(1); XCTAssertEqual(e("mk-あ").frame.minY, before, accuracy: 12); shot("reset")
+    }
     func test4Settings() {
         let app = launch(); app.staticTexts["見た目"].tap(); sleep(1); shot("look")
+        app.descendants(matching: .any)["preview"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.45)).tap(); sleep(1); shot("look_color")
+        XCTAssertTrue(app.buttons["機能キー"].isSelected || app.buttons["文字キー"].isSelected)
+        let red = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'color-'")).element(boundBy: 21); red.tap(); sleep(1); XCTAssertTrue(red.isSelected); shot("look_painted")
+        app.buttons["元に戻す"].tap(); sleep(1); XCTAssertFalse(red.isSelected)
+        for (n, i) in [("背景", "look_bg"), ("形", "look_shape"), ("高さ", "look_height"), ("テーマ", "look")] { app.segmentedControls.buttons[n].firstMatch.tap(); sleep(1); shot(i) }
         app.navigationBars.buttons.firstMatch.tap(); app.staticTexts["辞書と学習"].tap(); sleep(1); shot("words")
     }
 }

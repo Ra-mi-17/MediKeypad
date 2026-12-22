@@ -4,27 +4,27 @@ import UIKit
 final class KeyboardRoot: UIInputView, UIInputViewAudioFeedback {
     private final class Guide: UIView { var paint: () -> Void = {}; override func draw(_ r: CGRect) { paint() } }
 
-    let keys: KeysView, strip: ItemsView, globe = UIButton(type: .custom)
-    private let menu: ItemsView, expand: ItemsView, guideView = Guide(), toast = UILabel()
+    let keys: KeysView, strip: ItemsView, globe = UIButton(type: .custom), close = UIButton(type: .system)
+    private let expand: ItemsView, guideView = Guide(), toast = UILabel()
     private(set) var panel: UIView?
     var panelTag = ""
     private var settings = Settings(), palette = Palette(Theme()), image: UIImage?, imageKey = ""
     private var guideKey: Key?, guideRect = CGRect.zero, guideDir = 0
-    var hand: String?          // キーボード側だけで一時的に変えた片手モード
     var landscape = false
     var enableInputClicksWhenVisible: Bool { true }
 
-    init(host: KeysHost, onCandidate: @escaping (Int) -> Void, onHold: @escaping (Int) -> Void, onMenu: @escaping () -> Void, onExpand: @escaping () -> Void) {
+    init(host: KeysHost, onCandidate: @escaping (Int) -> Void, onHold: @escaping (Int) -> Void, onExpand: @escaping () -> Void, onClose: @escaping () -> Void) {
         keys = KeysView(host: host); strip = ItemsView(.strip, onPick: onCandidate, onHold: onHold)
-        menu = ItemsView(.strip, onPick: { _ in onMenu() }); expand = ItemsView(.strip, onPick: { _ in onExpand() })
+        expand = ItemsView(.strip, onPick: { _ in onExpand() })
         super.init(frame: CGRect(x: 0, y: 0, width: 320, height: 260), inputViewStyle: .keyboard)
         allowsSelfSizing = true; isOpaque = false; backgroundColor = .clear; contentMode = .redraw
         guideView.isUserInteractionEnabled = false; guideView.isOpaque = false; guideView.backgroundColor = .clear; guideView.contentMode = .redraw
         guideView.paint = { [weak self] in self?.paintGuide() }
         toast.isHidden = true; toast.textAlignment = .center; toast.numberOfLines = 2; toast.font = .systemFont(ofSize: 14); toast.layer.cornerRadius = 10; toast.clipsToBounds = true
-        [keys, globe, strip, menu, expand, guideView, toast].forEach(addSubview)
-        menu.textSize = 22; expand.textSize = 22
-        menu.set([Item(text: "≡")]); expand.set([Item(text: "▾")])
+        [keys, globe, strip, expand, close, guideView, toast].forEach(addSubview)
+        expand.textSize = 22; expand.isHidden = true; expand.set([Item(text: "▾")])
+        close.setImage(UIImage(systemName: "keyboard.chevron.compact.down"), for: .normal); close.accessibilityLabel = "キーボードを閉じる"; close.accessibilityIdentifier = "mk-close"
+        close.addAction(UIAction { _ in onClose() }, for: .touchUpInside)
         globe.isHidden = true; globe.accessibilityLabel = "次のキーボード"
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -32,12 +32,12 @@ final class KeyboardRoot: UIInputView, UIInputViewAudioFeedback {
     func apply(_ s: Settings) {
         settings = s; palette = Palette(s.theme)
         keys.palette = palette; keys.sensitivity = min(max(s.flickSensitivity, 0.5), 2)
-        strip.textSize = 18 * s.candidateSize; [strip, menu, expand].forEach { $0.style(palette) }
-        toast.backgroundColor = palette.text; toast.textColor = palette.bg
+        strip.textSize = 18 * s.candidateSize; [strip, expand].forEach { $0.style(palette) }; close.tintColor = palette.barText
+        toast.backgroundColor = palette.barText; toast.textColor = palette.bg
         loadImage(); setNeedsLayout(); setNeedsDisplay()
     }
     func setExpanded(_ on: Bool) { expand.set([Item(text: on ? "▴" : "▾")]) }
-    func showExpand(_ on: Bool) { expand.isHidden = !on }
+    func showExpand(_ on: Bool) { if expand.isHidden == on { expand.isHidden = !on; setNeedsLayout() } }
     func show(panel v: UIView?, tag: String = "") {
         panel?.removeFromSuperview(); panel = v; panelTag = tag
         if let v { insertSubview(v, belowSubview: guideView) }
@@ -66,20 +66,30 @@ final class KeyboardRoot: UIInputView, UIInputViewAudioFeedback {
     private var bar: CGFloat { 44 * min(max(settings.candidateSize, 0.8), 1.5) }
     private var rowHeight: CGFloat { landscape && !tablet ? 38 * settings.heightLandscape : (tablet ? 62 : 52) * (landscape ? settings.heightLandscape : settings.height) }
     private var keysHeight: CGFloat { rowHeight * 4 + (keys.layout.rows > 4 ? rowHeight * 0.8 : 0) }
-    var preferredHeight: CGFloat { (bar + keysHeight + 4).rounded() }
+    /// ホームバーなどと重ならないように、利用者が決めた分だけ持ち上げる
+    private var gap: CGFloat { min(max(landscape ? settings.bottomGapLandscape : settings.bottomGap, 0), 160) }
+    var preferredHeight: CGFloat { (bar + keysHeight + 4 + gap).rounded() }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let W = bounds.width, side: CGFloat = 44, kh = max(0, bounds.height - bar - 4)
-        menu.frame = CGRect(x: 0, y: 0, width: side, height: bar); strip.frame = CGRect(x: side, y: 0, width: max(0, W - side * 2), height: bar); expand.frame = CGRect(x: W - side, y: 0, width: side, height: bar)
+        let x0 = safeAreaInsets.left, W = bounds.width - x0 - safeAreaInsets.right, side: CGFloat = 44, kh = max(0, bounds.height - bar - 4 - gap)
+        strip.frame = CGRect(x: x0, y: 0, width: max(0, W - side * (expand.isHidden ? 1 : 2)), height: bar)
+        expand.frame = CGRect(x: x0 + W - side * 2, y: 0, width: side, height: bar); close.frame = CGRect(x: x0 + W - side, y: 0, width: side, height: bar)
         // 片手モードとタブレットのフリック面では、キー面を狭めて寄せる
-        let h = hand ?? settings.oneHanded, wide = tablet || landscape
+        let h = settings.oneHanded, wide = tablet || landscape
         let narrow = keys.layout.flick ? (wide ? min(W, 460) : h != "off" ? W * 0.8 : W) : h != "off" ? (wide ? min(W * 0.6, 520) : W * 0.86) : W
         let x = h == "left" ? 0 : h == "right" ? W - narrow : (W - narrow) / 2
-        keys.frame = CGRect(x: x, y: bar, width: narrow, height: kh)
-        panel?.frame = CGRect(x: 0, y: bar, width: W, height: kh); guideView.frame = bounds
-        toast.frame = CGRect(x: 24, y: bar + 8, width: W - 48, height: 44)
+        keys.frame = CGRect(x: x0 + x, y: bar, width: narrow, height: kh)
+        panel?.frame = CGRect(x: x0, y: bar, width: W, height: kh); guideView.frame = bounds
+        toast.frame = CGRect(x: x0 + 24, y: bar + 8, width: W - 48, height: 44)
         if let k = keys.layout.keys.first(where: { $0.action == "undo" }) { globe.frame = keys.bounds(of: k).offsetBy(dx: keys.frame.minX, dy: keys.frame.minY) }
+    }
+
+    /// その場所の色を決めている部分（見た目の設定で、触った所の色を選ぶため）
+    func part(at p: CGPoint) -> String {
+        if p.y < bar { return p.x < 110 ? "accent" : "bg" }
+        guard keys.frame.contains(p) else { return "bg" }
+        switch keys.key(at: CGPoint(x: p.x - keys.frame.minX, y: p.y - keys.frame.minY))?.k { case "sp": return "keySpecial"; case "ac": return "accent"; default: return "key" }
     }
 
     override func draw(_ rect: CGRect) {

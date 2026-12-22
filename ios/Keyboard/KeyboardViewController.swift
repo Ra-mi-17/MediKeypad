@@ -4,14 +4,15 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
     private var engine: Engine?
     private var root: KeyboardRoot!
     private var heightC: NSLayoutConstraint?
-    private var settings = Settings()
+    private var settings = Settings(), app = Settings()   // app: アプリで決めた値。settings: キーボード側の調節を重ねた値
     private var state = EngineState()
     private var selected = -1            // 変換キーで選択中の候補
     private var japanese = true
     private var page = "main"            // main / num / sym / sym2
     private var shift = 0                // 0:小文字 1:次の1文字だけ大文字 2:大文字固定
     private var direct = false           // URL・数字など、変換せず直接入力する欄
-    private var menuOpen = false
+    private var adjusting = false        // 位置と高さを調節中
+    private var dismissed = false        // 次の語の予測をたたんで、メニューを出している
     private var marked = false           // 入力欄に未確定文字列を出しているか
     private var shown = "", contextAtStart = ""
     private var settling = false         // unmarkText が入力欄に反映されるのを待っている
@@ -29,7 +30,7 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
     override func viewDidLoad() {
         super.viewDidLoad()
         engine = Engine()
-        root = KeyboardRoot(host: self, onCandidate: { [unowned self] in pick($0) }, onHold: { [unowned self] in hold($0) }, onMenu: { [unowned self] in menuOpen.toggle(); refresh() }, onExpand: { [unowned self] in toggleExpanded() })
+        root = KeyboardRoot(host: self, onCandidate: { [unowned self] in pick($0) }, onHold: { [unowned self] in hold($0) }, onExpand: { [unowned self] in toggleExpanded() }, onClose: { [unowned self] in dismissKeyboard() })
         inputView = root
         root.globe.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
         let c = root.heightAnchor.constraint(equalToConstant: 260); c.priority = UILayoutPriority(999); c.isActive = true; heightC = c
@@ -48,7 +49,7 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
     private func reload(force: Bool) {
         let now = [Store.settingsURL, Store.wordsURL, Store.addonURL, Store.eraseURL].map(Store.stamp)
         if !force && now == stamps { return }
-        let old = stamps; stamps = now; settings = Store.load()
+        let old = stamps; stamps = now; app = Store.load(); tune()
         if let e = engine {
             e.set(Engine.medical, settings.medicalLevel); e.set(Engine.fuzzy, settings.fuzzy ? 1 : 0); e.set(Engine.learn, settings.learn ? 1 : 0); e.set(Engine.predict, settings.predict ? 1 : 0)
             if force || old[1] != now[1] { e.load(0, Store.wordsURL) }
@@ -56,10 +57,28 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
             // アプリの「学習内容を消す」は印のファイルで伝わる
             if now[3] > .distantPast, now[3].timeIntervalSince1970 > local.double(forKey: "erased") { e.clearHistory(); local.set(now[3].timeIntervalSince1970, forKey: "erased") }
         }
-        // 片手モードはキーボード側で一時的に変えられる。アプリで設定し直したらそちらを優先する
-        if local.double(forKey: "handAt") < now[0].timeIntervalSince1970 { local.removeObject(forKey: "hand") }
-        root.hand = local.string(forKey: "hand")
-        root.apply(settings); updateLayout()
+        updateLayout()
+    }
+
+    /// 片手モードと位置・高さは、キーボード側でも変えられる。
+    /// 「フルアクセス」なしではアプリの設定を書き換えられないので、キーボード側に保存して重ねる
+    private func tune() {
+        if (app.placeAt ?? 0) > local.double(forKey: "tuneAt") { local.removeObject(forKey: "tune") }   // アプリで設定し直したらそちらを優先する
+        let t = local.dictionary(forKey: "tune") ?? [:]
+        settings = app
+        if let v = t["oneHanded"] as? String { settings.oneHanded = v }
+        for (k, p) in Self.sizes { if let v = t[k] as? Double { settings[keyPath: p] = v } }
+        root.apply(settings)
+    }
+    private static let sizes: [String: WritableKeyPath<Settings, Double>] = ["height": \.height, "heightLandscape": \.heightLandscape, "bottomGap": \.bottomGap, "bottomGapLandscape": \.bottomGapLandscape]
+    private func tune(_ k: String, _ v: Any) {
+        var t = local.dictionary(forKey: "tune") ?? [:]; t[k] = v
+        local.set(t, forKey: "tune"); local.set(Date().timeIntervalSince1970, forKey: "tuneAt"); tune(); updateSize()
+    }
+    private func adjust(gap: Double = 0, height: Double = 0) {
+        let side = root.landscape ? "Landscape" : ""
+        if gap != 0 { tune("bottomGap" + side, min(max(settings[keyPath: Self.sizes["bottomGap" + side]!] + gap, 0), 160)) }
+        if height != 0 { tune("height" + side, min(max(((settings[keyPath: Self.sizes["height" + side]!] + height) * 100).rounded() / 100, 0.7), 1.4)) }
     }
 
     private func startInput() {
@@ -67,7 +86,7 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
         let type = proxy.keyboardType ?? .default, numeric = types.contains(type)
         direct = numeric || type == .URL || type == .emailAddress || proxy.isSecureTextEntry == true
         if direct && !numeric || type == .asciiCapable { japanese = false }
-        page = numeric ? "num" : "main"; shift = 0; selected = -1; menuOpen = false; marked = false
+        page = numeric ? "num" : "main"; shift = 0; selected = -1; adjusting = false; dismissed = false; marked = false
         engine?.clear(); engine?.resetContext(); closePanel()
         root.globe.isHidden = !needsInputModeSwitchKey
         updateLayout(); autoCapitalize(); refresh()
@@ -93,16 +112,23 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
     private typealias Entry = (name: String, act: (KeyboardViewController) -> Void)
     private static let menu: [Entry] = [
         ("絵文字", { $0.openPalette(true) }), ("記号", { $0.openPalette(false) }), ("定型文", { $0.openSnippets() }), ("AI", { $0.openAi() }), ("コピー履歴", { $0.openClips() }),
-        ("片手", { $0.cycleHand() }), ("取り消し", { $0.undo() }), ("次のキーボード", { $0.advanceToNextInputMode() }), ("設定", { $0.root.toast("MediKeypadアプリを開いて設定してください") }), ("閉じる", { $0.dismissKeyboard() })]
+        ("片手", { $0.cycleHand() }), ("位置・高さ", { $0.adjusting = true; $0.root.toast("上へ・下へ: キーボードの位置\n縮める・広げる: キーの高さ") }), ("取り消し", { $0.undo() }), ("次のキーボード", { $0.advanceToNextInputMode() }), ("設定", { $0.root.toast("MediKeypadアプリを開いて設定してください") })]
+    private static let adjustments: [Entry] = [
+        ("完了", { $0.adjusting = false; $0.refresh() }), ("上へ", { $0.adjust(gap: 8) }), ("下へ", { $0.adjust(gap: -8) }), ("縮める", { $0.adjust(height: -0.05) }), ("広げる", { $0.adjust(height: 0.05) })]
+    /// 候補欄にメニューを出しているか
+    private var menu: Bool { dismissed || state.candidates.isEmpty }
 
     private var composing: Bool { engine?.composing ?? false }
     private func refresh() {
         state = direct ? EngineState() : engine?.state ?? EngineState()
         if root.panelTag == "candidates" && !composing { closePanel() }
-        if menuOpen || state.candidates.isEmpty { root.strip.set(Self.menu.map { Item(text: $0.name, chip: true) }); root.showExpand(false) }
+        if composing { adjusting = false; dismissed = false }
+        if adjusting { root.strip.set(Self.adjustments.map { Item(text: $0.name, chip: true) }); root.showExpand(false) }
+        else if menu { root.strip.set(Self.menu.map { Item(text: $0.name, chip: true) }); root.showExpand(false) }
+        else if !composing { root.strip.set([Item(text: "メニュー", chip: true)] + state.candidates.map(item)); root.showExpand(false) }   // 次の語の予測
         else {
             let l = state.candidates.map(item)
-            root.strip.set(l, selected: selected); root.showExpand(composing)
+            root.strip.set(l, selected: selected); root.showExpand(true)
             if root.panelTag == "candidates" { (root.panel as? ItemsView)?.set(l, selected: selected) }
         }
         root.keys.setNeedsDisplay()
@@ -146,8 +172,9 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
     private func finishComposing() { if marked { marked = false; edit(settle: true) { [unowned self] in proxy.unmarkText() } }; engine?.clear(); selected = -1 }
 
     private func pick(_ i: Int) {
-        if menuOpen || state.candidates.isEmpty { menuOpen = false; Self.menu[i].act(self); refresh(); return }
-        feedback(); choose(i)
+        if adjusting { Self.adjustments[i].act(self); return }
+        if menu { Self.menu[i].act(self); refresh(); return }
+        if composing { feedback(); choose(i) } else if i == 0 { dismissed = true; refresh() } else { feedback(); choose(i - 1) }
     }
     private func choose(_ i: Int) {
         guard let e = engine else { return }
@@ -156,7 +183,8 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
         autoCapitalize()
     }
     private func hold(_ i: Int) {
-        guard !menuOpen, state.candidates.indices.contains(i) else { return }
+        let i = composing ? i : i - 1   // 予測の前には「メニュー」が並ぶ
+        guard !adjusting, !menu, state.candidates.indices.contains(i) else { return }
         let c = state.candidates[i]
         if engine?.forget(i) == true { root.toast("「\(c.text)」を学習から削除しました"); refresh() } else { root.toast(c.medical ? "医学用語辞書の語です" : "標準辞書の語です") }
     }
@@ -215,7 +243,7 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
     private func moveCursor(_ n: Int) { edit { [unowned self] in proxy.adjustTextPosition(byCharacterOffset: n) }; if !settling { lastEdit = .distantPast } }
 
     func key(_ k: Key, _ dir: Int, repeated: Bool) {
-        menuOpen = false
+        dismissed = false
         switch k.action {
         case "": character(k, dir); return
         case "backspace": if dir == 1 { deleteLine() } else { backspace() }
@@ -373,7 +401,7 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
     }
 
     private func cycleHand() {
-        let now = root.hand ?? settings.oneHanded, n = now == "off" ? "right" : now == "right" ? "left" : "off"
-        local.set(n, forKey: "hand"); local.set(Date().timeIntervalSince1970, forKey: "handAt"); root.hand = n; root.setNeedsLayout()
+        let now = settings.oneHanded, n = now == "off" ? "right" : now == "right" ? "left" : "off"
+        tune("oneHanded", n)
     }
 }
