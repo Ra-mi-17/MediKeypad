@@ -1,0 +1,75 @@
+import SwiftUI
+
+/// 設定の変更を保存し、画面に反映する
+final class Model: ObservableObject {
+    @Published var s: Settings { didSet { if s != oldValue { Store.save(s) } } }
+    init() {
+        s = Store.load()
+        #if DEBUG
+        // 自動テスト用: 引数で見た目を切り替える
+        let a = ProcessInfo.processInfo.arguments
+        if a.contains("-mkReset") { try? FileManager.default.removeItem(at: Store.settingsURL); try? FileManager.default.removeItem(at: Store.wordsURL); s = Store.load() }
+        if let i = a.firstIndex(of: "-mkLayout"), a.indices.contains(i + 1) { s.jaLayout = a[i + 1]; Store.save(s) }
+        if let i = a.firstIndex(of: "-mkTheme"), a.indices.contains(i + 1), let t = Store.themes.first(where: { $0.name == a[i + 1] }) { s.theme = t; Store.save(s) }
+        #endif
+    }
+}
+
+@main
+struct MediKeypadApp: App {
+    @StateObject private var m = Model()
+    var body: some Scene { WindowGroup { HomeView().environmentObject(m).tint(Color(red: 0.06, green: 0.49, blue: 0.54)) } }
+}
+
+struct HomeView: View {
+    @EnvironmentObject var m: Model
+    @Environment(\.scenePhase) var phase
+    @State private var trial = ""
+    @State private var enabled = Self.isEnabled()
+    /// 有効なキーボードの一覧に自分の拡張機能があるか
+    static func isEnabled() -> Bool { (UserDefaults.standard.object(forKey: "AppleKeyboards") as? [String] ?? []).contains { $0.hasPrefix((Bundle.main.bundleIdentifier ?? "-") + ".") } }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if !enabled {
+                    Section("はじめに") {
+                        Text("1. 下のボタンで設定を開き、「キーボード」をタップ\n2. 「MediKeypad」をオン\n3. AI・振動・コピー履歴を使うときは「フルアクセスを許可」もオン\n4. 文字を打つ画面で🌐を長押しし、MediKeypadを選択")
+                        Button("設定を開く") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }
+                    }
+                }
+                Section("ためし打ち") { TextField("例: しんきんこうそく", text: $trial, axis: .vertical).lineLimit(2...6).accessibilityIdentifier("trial") }
+                Section {
+                    link("見た目", "色・背景画像・透明度・キーの形") { LookView() }
+                    link("入力", "フリック／ローマ字、変換、音と振動") { InputView() }
+                    link("辞書と学習", "単語登録、追加辞書、AIで用語集を作る") { WordsView() }
+                    link("定型文", "SOAP、所見、紹介状などのひな形") { SnippetsView() }
+                    link("AI", "Claudeによる校正・翻訳・要約") { AiView() }
+                    link("このアプリについて", "プライバシーとライセンス") { AboutView() }
+                }
+                if !Store.shared { Section { Text("この入れ方では、アプリの設定をキーボードに渡せません（App Groupが使えない署名です）。READMEの手順で入れ直すと使えるようになります。").foregroundStyle(.red) } }
+            }
+            .navigationTitle("MediKeypad")
+            .onChange(of: phase) { _ in enabled = Self.isEnabled() }
+        }
+    }
+    private func link<V: View>(_ t: String, _ sub: String, @ViewBuilder _ v: @escaping () -> V) -> some View {
+        NavigationLink { v().navigationTitle(t).navigationBarTitleDisplayMode(.inline) } label: { VStack(alignment: .leading, spacing: 2) { Text(t); Text(sub).font(.caption).foregroundStyle(.secondary) } }
+    }
+}
+
+struct AboutView: View {
+    private let notices = String(data: Store.resource("THIRD_PARTY_NOTICES", "md"), encoding: .utf8) ?? ""
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("MediKeypad \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")").font(.headline)
+                Text("プライバシー").font(.headline)
+                Text("変換と学習は端末の中だけで行い、入力内容を外部に送りません。通信するのは、AI機能を実行したときと、追加辞書をダウンロードしたときだけです。AI機能では対象の文章がAnthropicのAPIに送信されます。患者さんを特定できる情報は送らないでください。")
+                Text("変換結果や薬剤名、AIの出力が正しいことは保証できません。診療に使う前に必ず確認してください。")
+                Text("使用しているデータとライセンス").font(.headline)
+                Text(notices).font(.caption).textSelection(.enabled)
+            }.padding()
+        }
+    }
+}

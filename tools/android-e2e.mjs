@@ -1,0 +1,86 @@
+// 端末（エミュレーター）上で実際にキーを押して、入力結果を確かめる。
+//   node tools/android-e2e.mjs [画像の保存先]      ※デバッグ版をインストール済みのこと。学習・設定は初期化される
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+const out = process.argv[2];
+const layouts = JSON.parse(fs.readFileSync(new URL('../shared/data/layouts.json', import.meta.url)));
+const env = { ...process.env, MSYS_NO_PATHCONV: '1' };
+const adb = (...a) => execFileSync('adb', a, { env, encoding: 'utf8', maxBuffer: 1 << 26 });
+const sh = c => adb('shell', c);
+const sleep = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const shot = n => { if (out) fs.writeFileSync(`${out}/${n}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { env, maxBuffer: 1 << 26 })); };
+const PKG = 'com.medikeypad', IME = `${PKG}/.ime.KeyboardService`;
+
+let layout, W, bottom, density, scale = 1;
+function measure() {
+  const size = sh('dumpsys window displays').match(/cur=(\d+)x(\d+)/); W = +size[1];
+  density = +sh('wm density').match(/(\d+)\s*$/)[1] / 160;
+  const nav = sh('dumpsys window').match(/type=navigationBars frame=\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
+  bottom = nav && +nav[1] === 0 && +nav[2] > 0 ? +nav[2] : +size[2];
+}
+const use = n => { layout = layouts[n]; };
+function pos(k) {
+  const row = 54 * density * scale, h = row * 4 + (layout.rows > 4 ? row * 0.8 : 0), top = bottom - 4 * density - h, cw = W / layout.cols, rh = h / layout.rows;
+  return [(k.x + k.w / 2) * cw, top + (k.y + k.h / 2) * rh].map(Math.round);
+}
+const barY = () => Math.round(bottom - (54 * 4 * scale + (layout.rows > 4 ? 54 * 0.8 * scale : 0) + 4 + 22) * density);
+function cmd(c) {  // c: 文字、または {動作}
+  if (c.startsWith('{')) { const k = layout.keys.find(k => k.a === c.slice(1, -1)); const [x, y] = pos(k); return `input tap ${x} ${y}`; }
+  for (const k of layout.keys) {
+    if (!k.a && (k.o ?? k.t) === c) { const [x, y] = pos(k); return `input tap ${x} ${y}`; }
+  }
+  for (const k of layout.keys) {
+    const d = k.f?.indexOf(c) ?? -1; if (d < 0 || k.a) continue;
+    const [x, y] = pos(k), r = Math.round(45 * density); return `input swipe ${x} ${y} ${x + [-r, 0, r, 0][d]} ${y + [0, -r, 0, r][d]} 60`;
+  }
+  const small = { が: 'か', ぎ: 'き', ぐ: 'く', げ: 'け', ご: 'こ', じ: 'し', ず: 'す', ぜ: 'せ', だ: 'た', ど: 'と', で: 'て', ば: 'は', び: 'ひ', ぶ: 'ふ', ょ: 'よ', ゅ: 'ゆ', ゃ: 'や' }[c];
+  if (small) return cmd(small) + '; ' + cmd('{modify}');
+  if (c === 'っ') return [cmd('つ'), cmd('{modify}')].join('; ');
+  throw Error('キーがありません: ' + c);
+}
+const type = s => { sh((s.match(/\{[^}]+\}|./gu) ?? []).map(cmd).join('; ')); sleep(350); };
+const bar = x => { sh(`input tap ${Math.round(x * density)} ${barY()}`); sleep(400); };
+function field() {
+  for (let i = 0; i < 4; i++) { try { sh('uiautomator dump /sdcard/u.xml'); const x = sh('cat /sdcard/u.xml'); const m = x.match(/<node[^>]*class="android.widget.EditText"[^>]*>/); if (m) return m[0].match(/ text="([^"]*)"/)[1].replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replaceAll('&amp;', '&'); } catch { /* 再試行 */ } sleep(400); }
+  throw Error('入力欄が見つかりません');
+}
+function start(settings = {}) {
+  sh(`am force-stop ${PKG}; run-as ${PKG} sh -c 'rm -rf files/learning files/settings.json shared_prefs/recent.xml; echo ${Buffer.from(JSON.stringify(settings)).toString('base64')} | base64 -d > files/settings.json'`);
+  sh(`ime set ${IME}; am start -W -n ${PKG}/.settings.MainActivity`); sleep(1500);
+  sh('uiautomator dump /sdcard/u.xml'); const b = sh('cat /sdcard/u.xml').match(/class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+  sh(`input tap ${(+b[1] + +b[3]) >> 1} ${(+b[2] + +b[4]) >> 1}`); sleep(1300); measure();
+}
+let bad = 0;
+const check = (name, want, got = field()) => { const ok = want instanceof RegExp ? want.test(got) : got === want; if (!ok) bad++; console.log(`${ok ? 'OK  ' : 'NG  '}${name}: ${JSON.stringify(got)}${ok ? '' : ' 期待: ' + want}`); };
+
+sh(`ime enable ${IME}; settings put secure show_ime_with_hard_keyboard 1; logcat -c`);
+const only = process.argv[3];
+const tests = {
+  flick() {
+    start(); use('ja_flick');
+    type('しんきんこうそく'); check('フリックの未確定', 'しんきんこうそく'); shot('flick_candidates');
+    type('{space}'); shot('flick_convert'); type('{enter}'); check('変換して確定', '心筋梗塞');
+    type('{undo}'); check('確定の取り消し', 'しんきんこうそく'); bar(100); check('候補をタップ', '心筋梗塞');
+    type('の'); type('{enter}'); type('{backspace}'); check('削除', '心筋梗塞');
+    type('じゅうしょう'); type('{space}{enter}'); check('濁点・小文字', /^心筋梗塞(重症|重傷)$/);
+    type('{mode}'); use('en_qwerty'); type('dyspnea'); check('英語', /重[症傷]dyspnea$/); type('{space}'); check('英語の空白', /dyspnea $/);
+  },
+  romaji() {
+    start({ jaLayout: 'qwerty' }); use('ja_qwerty');
+    type('koukeTuatu'.toLowerCase()); check('ローマ字の未確定', 'こうけつあつ'); type('{space}'); shot('qwerty_convert'); type('{enter}'); check('ローマ字変換', '高血圧');
+    type('copd'); shot('abbreviation'); type('{space}{enter}'); check('略語', /^高血圧(COPD|慢性閉塞性肺疾患)$/);
+  },
+  english() {
+    start(); use('ja_flick'); type('{mode}'); use('en_qwerty');
+    shot('english'); type('fever'); type('{space}'); type('{space}'); check('自動大文字とピリオド', 'Fever. ');
+  },
+  panels() {
+    start(); use('ja_flick');
+    bar(82); shot('emoji'); sh(`input tap ${W / 2 | 0} ${bottom - Math.round(130 * density)}`); sleep(300); check('絵文字', /\p{Extended_Pictographic}/u);
+    sh(`input tap ${Math.round(W * 0.1)} ${bottom - Math.round(24 * density)}`); sleep(300); bar(140); shot('symbols');
+    sh(`input tap ${Math.round(W * 0.1)} ${bottom - Math.round(24 * density)}`); sleep(300); bar(215); shot('snippets');
+  },
+};
+for (const [n, f] of Object.entries(tests)) if (!only || only.split(',').includes(n)) { try { f(); } catch (e) { bad++; console.log('NG  ' + n + ': ' + e.message); shot('error_' + n); } }
+const crash = sh('logcat -d -b crash').trim(); if (crash.includes(PKG)) { bad++; console.log(crash.slice(0, 3000)); }
+console.log(bad ? `${bad}件失敗` : 'すべて成功'); process.exit(bad ? 1 : 0);

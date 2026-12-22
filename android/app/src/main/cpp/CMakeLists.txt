@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.22)
+project(mkcore CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CORE ${CMAKE_SOURCE_DIR}/../../../../../shared/core)
+add_library(mkcore SHARED jni.cpp ${CORE}/dictionary.cpp ${CORE}/kana.cpp ${CORE}/lattice.cpp ${CORE}/engine.cpp)
+target_include_directories(mkcore PRIVATE ${CORE})
+target_compile_options(mkcore PRIVATE -O2 -Wall -Wextra -fvisibility=hidden)
+target_link_options(mkcore PRIVATE -Wl,-z,max-page-size=16384)

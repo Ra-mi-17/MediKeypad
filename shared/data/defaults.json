@@ -1,0 +1,112 @@
+{
+ "jaLayout": "flick",
+ "enLayout": "qwerty",
+ "numberRow": false,
+ "height": 1,
+ "heightLandscape": 1,
+ "oneHanded": "off",
+ "flickSensitivity": 1,
+ "toggleInput": false,
+ "flickGuide": true,
+ "haptic": 1,
+ "sound": false,
+ "medicalLevel": 1,
+ "fuzzy": true,
+ "learn": true,
+ "predict": true,
+ "autoCap": true,
+ "doubleSpace": true,
+ "clipboard": true,
+ "candidateSize": 1,
+ "privateUntil": 0,
+ "aiModel": "claude-opus-5-6",
+ "ai": [
+  {
+   "name": "かな→漢字まじり文",
+   "prompt": "入力はひらがな、または変換を誤った日本語です。文脈に合う自然な漢字かな交じり文に直してください。医学用語は標準的な表記にしてください。"
+  },
+  {
+   "name": "誤字を直す",
+   "prompt": "誤字・脱字・変換ミス・助詞の誤りだけを直してください。言い回しや文体は変えないでください。"
+  },
+  {
+   "name": "カルテ調にする",
+   "prompt": "診療録に書く簡潔な文体（体言止め・常体）に整えてください。"
+  },
+  {
+   "name": "丁寧な文面にする",
+   "prompt": "メールや紹介状で使える、丁寧で読みやすい文面に整えてください。"
+  },
+  {
+   "name": "患者さん向けに言い換える",
+   "prompt": "専門用語を避け、患者さんやご家族に伝わるやさしい言葉に言い換えてください。"
+  },
+  {
+   "name": "要約する",
+   "prompt": "要点を落とさず短く要約してください。"
+  },
+  {
+   "name": "英語にする",
+   "prompt": "自然な英語に翻訳してください。医学用語は医学論文で使われる標準的な英語にしてください。"
+  },
+  {
+   "name": "日本語にする",
+   "prompt": "自然な日本語に翻訳してください。医学用語は日本の学会で使われる標準的な訳語にしてください。"
+  },
+  {
+   "name": "用語を説明する",
+   "prompt": "入力された医学用語の読み、英語名、意味を3行以内で説明してください。"
+  }
+ ],
+ "snippets": [
+  {
+   "title": "SOAP",
+   "text": "S：\nO：\nA：\nP："
+  },
+  {
+   "title": "バイタル",
+   "text": "BT 　℃、BP 　/　 mmHg、HR 　/min、RR 　/min、SpO₂ 　%（室内気）"
+  },
+  {
+   "title": "身体所見（正常）",
+   "text": "意識清明。眼瞼結膜に貧血なし、眼球結膜に黄疸なし。頸部リンパ節腫脹なし。呼吸音清、左右差なし。心音整、心雑音なし。腹部は平坦・軟、圧痛なし、腸蠕動音正常。下腿浮腫なし。"
+  },
+  {
+   "title": "紹介状の書き出し",
+   "text": "平素より大変お世話になっております。\n下記の患者さんをご紹介申し上げます。ご高診のほど、何卒よろしくお願い申し上げます。"
+  },
+  {
+   "title": "紹介の御礼",
+   "text": "このたびは患者さんをご紹介いただき、誠にありがとうございました。"
+  },
+  {
+   "title": "お世話になっております",
+   "text": "いつもお世話になっております。"
+  }
+ ],
+ "theme": {
+  "name": "クリニック",
+  "dark": false,
+  "bg": "#DCE6EA",
+  "bg2": "#DCE6EA",
+  "key": "#FFFFFF",
+  "keySpecial": "#BCCDD4",
+  "accent": "#0F7C8A",
+  "text": "#12262B",
+  "textSpecial": "#1E3A41",
+  "textAccent": "#FFFFFF",
+  "hint": "#6B8188",
+  "bgOpacity": 1,
+  "keyOpacity": 1,
+  "image": "",
+  "imageOpacity": 1,
+  "imageBlur": 0,
+  "radius": 8,
+  "gap": 3,
+  "border": 0,
+  "borderColor": "#BCCDD4",
+  "shadow": true,
+  "fontScale": 1,
+  "bold": false
+ }
+}

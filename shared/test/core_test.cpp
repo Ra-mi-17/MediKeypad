@@ -1,0 +1,110 @@
+// 変換エンジンのテスト: core_test <辞書> <cases.tsv> <書き込み可能フォルダ>
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <fstream>
+#include <string>
+#include <vector>
+#include "../core/mk_core.h"
+
+static int failures = 0;
+#define CHECK(c) do { if (!(c)) { failures++; std::printf("NG %s:%d %s\n", __FILE__, __LINE__, #c); } } while (0)
+
+struct State { std::string text; int range = 0; struct C { std::string s; int n, f; std::string note; }; std::vector<C> c;
+  int find(const std::string &s) const { for (size_t i = 0; i < c.size(); i++) if (c[i].s == s) return static_cast<int>(i); return -1; } };
+static std::vector<std::string> split(const std::string &s, char d) { std::vector<std::string> v(1); for (char x : s) { if (x == d) v.emplace_back(); else v.back() += x; } return v; }
+static State state(mk_engine *e) {
+  State r; auto rec = split(mk_state(e), '\x1e'); auto h = split(rec[0], '\x1f'); r.text = h[0]; r.range = std::stoi(h[1]);
+  for (size_t i = 1; i < rec.size(); i++) { auto f = split(rec[i], '\x1f'); r.c.push_back({f[0], std::stoi(f[1]), std::stoi(f[2]), f[3]}); }
+  return r;
+}
+static State type(mk_engine *e, const char *s, int mode = MK_KANA) { mk_clear(e); mk_reset_context(e); mk_set_mode(e, mode); for (const char *p = s; *p;) { int n = (*p & 0x80) == 0 ? 1 : (*p & 0xe0) == 0xc0 ? 2 : (*p & 0xf0) == 0xe0 ? 3 : 4; mk_input(e, std::string(p, n).c_str()); p += n; } return state(e); }
+
+int main(int argc, char **argv) {
+  if (argc < 4) return 2;
+  const std::string dir = argv[3];
+  std::remove((dir + "/history.tsv").c_str());
+  mk_engine *e = mk_create(argv[1], dir.c_str());
+  if (!e) { std::puts("辞書を開けません"); return 1; }
+
+  // 変換精度
+  mk_set_option(e, MK_OPT_LEARN, 0);
+  std::ifstream f(argv[2]); std::string l; int total = 0, top1 = 0, top5 = 0; double worst = 0;
+  while (std::getline(f, l)) {
+    if (!l.empty() && l.back() == '\r') l.pop_back();
+    if (l.empty() || l[0] == '#') continue;
+    auto c = split(l, '\t'); total++;
+    mk_clear(e); mk_reset_context(e); mk_set_mode(e, MK_KANA);
+    mk_input(e, c[0].c_str());
+    auto t0 = std::chrono::steady_clock::now(); mk_state(e);
+    worst = std::max(worst, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+    auto s = state(e); int p = s.find(c[1]);
+    top1 += p == 0; top5 += p >= 0 && p < 5;
+    if (p != 0) std::printf("  第1候補でない: %s 期待=%s 実際=%s (%d番目)\n", c[0].c_str(), c[1].c_str(), s.c.empty() ? "" : s.c[0].s.c_str(), p + 1);
+  }
+  std::printf("変換 %d件: 第1候補 %d, 5位以内 %d, 最長 %.1fms\n", total, top1, top5, worst);
+  CHECK(top1 * 100 >= total * 90); CHECK(top5 * 100 >= total * 96);
+
+  // ローマ字
+  CHECK(type(e, "kyouha", MK_ROMAJI).text == "きょうは");
+  CHECK(type(e, "shinkinkousoku", MK_ROMAJI).c[0].s == "心筋梗塞");
+  CHECK(type(e, "gakkou", MK_ROMAJI).text == "がっこう");
+  CHECK(type(e, "kon'ya", MK_ROMAJI).text == "こんや");
+  CHECK(type(e, "ra-men", MK_ROMAJI).c[0].s == "ラーメン");
+  CHECK(type(e, "tyoukaku", MK_ROMAJI).text == "ちょうかく");
+  { auto s = type(e, "copd", MK_ROMAJI); int p = s.find("慢性閉塞性肺疾患"); CHECK(p == 0); CHECK(s.find("COPD") >= 0); }
+  CHECK(type(e, "dm", MK_ROMAJI).find("糖尿病") >= 0);
+  // 略語・英語
+  CHECK(type(e, "dm", MK_ENGLISH).c[1].s == "糖尿病");
+  CHECK(type(e, "pneumo", MK_ENGLISH).find("pneumonia") >= 0);
+  CHECK(type(e, "hypertention", MK_ENGLISH).c[1].s == "hypertension");
+  CHECK(type(e, "Diab", MK_ENGLISH).find("Diabetes") >= 0);
+  // 予測・あいまい・特殊変換
+  CHECK(type(e, "しんきんこ").find("心筋梗塞") <= 2);
+  CHECK(type(e, "しんきんこうそく").find("ｼﾝｷﾝｺｳｿｸ") >= 0);
+  CHECK(type(e, "ひようせいはいえん").c.size() > 3);
+  CHECK(type(e, "たいちようえん").find("大腸炎") >= 0);  // 濁点・小書きなし
+  CHECK(type(e, "12*3=").c[0].s == "36");
+  CHECK(type(e, "(1.5+2)/7=").c[0].s == "0.5");
+  CHECK(type(e, "120/80").find("血圧120/80mmHg") >= 0);
+  CHECK(type(e, "12345").find("12,345") >= 0);
+  CHECK(type(e, "12345").find("一万二千三百四十五") >= 0);
+  CHECK(type(e, "36.5").find("36.5℃") >= 0);
+  CHECK(type(e, "みぎ").find("→") >= 0);
+  CHECK(type(e, "きょう").c.size() > 10);
+
+  // 編集: 小゛゜、削除、差し替え、文節の伸縮
+  type(e, "は"); mk_modify_last(e); CHECK(state(e).text == "ば"); mk_modify_last(e); CHECK(state(e).text == "ぱ"); mk_modify_last(e); CHECK(state(e).text == "は");
+  mk_replace_last(e, "ひ"); CHECK(state(e).text == "ひ"); CHECK(mk_backspace(e)); CHECK(!mk_backspace(e)); CHECK(!mk_is_composing(e));
+  type(e, "しんきんこうそくのうたがい"); for (int i = 0; i < 5; i++) mk_move_range(e, -1);
+  { auto s = state(e); CHECK(s.range == 8); CHECK(s.c[0].s == "心筋梗塞"); CHECK(s.c[0].n == 8); CHECK(std::string(mk_select(e, 0)) == "心筋梗塞"); CHECK(state(e).text == "のうたがい"); }
+  // 確定の取り消し
+  CHECK(std::string(mk_undo(e)) == "心筋梗塞"); CHECK(state(e).text == "しんきんこうそくのうたがい");
+  type(e, "かn", MK_ROMAJI); CHECK(std::string(mk_commit_raw(e)) == "かん");
+
+  // 学習: 選んだ語が次から先頭に来て、再起動後も残る
+  mk_set_option(e, MK_OPT_LEARN, 1);
+  { auto s = type(e, "かんせん"); CHECK(s.c[0].s != "幹線"); mk_select(e, s.find("幹線")); CHECK(type(e, "かんせん").c[0].s == "幹線"); }
+  { auto s = type(e, "しんきんこうそくをはっしょうした"); std::string t = s.c[0].s; mk_select(e, 0); CHECK(type(e, "しんきん").find(t) >= 0); }
+  type(e, "きょうつう"); mk_select(e, state(e).find("胸痛")); mk_input(e, "あり"); mk_select(e, 0);
+  type(e, "きょうつう"); mk_select(e, state(e).find("胸痛")); { auto s = state(e); CHECK(s.text.empty()); CHECK(!s.c.empty() && (s.c[0].f & MK_F_HISTORY)); }
+  CHECK(mk_save(e)); mk_destroy(e);
+  e = mk_create(argv[1], dir.c_str());
+  CHECK(type(e, "かんせん").c[0].s == "幹線");
+  CHECK(mk_forget(e, 0)); CHECK(type(e, "かんせん").c[0].s != "幹線");
+  // ユーザー辞書
+  { std::ofstream u(dir + "/user.tsv", std::ios::binary); u << "とうきょうびょういん\t当院\nおせわ\tいつもお世話になっております。\t短縮よみ\n"; }
+  CHECK(mk_load_words(e, 0, (dir + "/user.tsv").c_str()) == 2);
+  CHECK(type(e, "おせわ").c[0].s == "いつもお世話になっております。");
+  CHECK(type(e, "とうきょうびょういんにしょうかい").c[0].s == "当院に紹介");
+  CHECK(mk_load_words(e, 0, (dir + "/none.tsv").c_str()) == -1);
+  mk_clear_history(e);
+  // でたらめな入力でも落ちない
+  { const char *parts[] = {"あ", "ん", "っ", "ー", "゛", "漢", "😀", "a", "Z", "1", ".", "/", "(", "、", "ゃ", "=", " "}; unsigned r = 7;
+    for (int m = 0; m < 3; m++) for (int i = 0; i < 1500; i++) { r = r * 1103515245u + 12345u; unsigned k = (r >> 16); if (i % 40 == 0) { mk_clear(e); mk_set_mode(e, m); }
+      switch (k % 12) { case 0: mk_backspace(e); break; case 1: mk_modify_last(e); break; case 2: mk_move_range(e, -1); break; case 3: mk_select(e, k % 9); break; case 4: mk_undo(e); break; default: mk_input(e, parts[(k >> 4) % 17]); }
+      auto s = state(e); (void)s; } }
+  mk_destroy(e);
+  std::printf(failures ? "失敗 %d件\n" : "すべて成功\n", failures);
+  return failures != 0;
+}

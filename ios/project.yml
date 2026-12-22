@@ -1,0 +1,78 @@
+# XcodeGen 用のプロジェクト定義:  brew install xcodegen && cd ios && xcodegen
+name: MediKeypad
+options:
+  bundleIdPrefix: com.medikeypad
+  deploymentTarget: { iOS: "16.0" }
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CLANG_CXX_LANGUAGE_STANDARD: c++17
+    GCC_OPTIMIZATION_LEVEL: "2"        # 変換エンジンはデバッグ構成でも最適化する
+    SWIFT_OBJC_BRIDGING_HEADER: Shared/Bridging.h
+    HEADER_SEARCH_PATHS: $(SRCROOT)/../shared/core
+    TARGETED_DEVICE_FAMILY: "1,2"
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""
+    ENABLE_USER_SCRIPT_SANDBOXING: "NO"
+    MK_GROUP: group.com.medikeypad.shared
+targets:
+  MediKeypad:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - Shared
+      - { path: ../shared/core, group: Core }
+      - { path: ../shared/data, group: Data, buildPhase: resources }
+      - { path: ../THIRD_PARTY_NOTICES.md, group: Data, buildPhase: resources }
+    dependencies: [{ target: MediKeypadKeyboard }]
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: com.medikeypad.app, CODE_SIGN_ENTITLEMENTS: App/App.entitlements, ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon } }
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: MediKeypad
+        CFBundleDevelopmentRegion: ja
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        ITSAppUsesNonExemptEncryption: false
+        MKGroup: $(MK_GROUP)
+    entitlements: { path: App/App.entitlements, properties: { com.apple.security.application-groups: [group.com.medikeypad.shared] } }
+  MediKeypadKeyboard:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Keyboard
+      - Shared
+      - { path: ../shared/core, group: Core }
+      - { path: ../shared/data, group: Data, buildPhase: resources }
+      - { path: ../shared/dict/medikeypad.dic, group: Data, buildPhase: resources }
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: com.medikeypad.app.keyboard, CODE_SIGN_ENTITLEMENTS: Keyboard/Keyboard.entitlements, APPLICATION_EXTENSION_API_ONLY: "YES" } }
+    info:
+      path: Keyboard/Info.plist
+      properties:
+        CFBundleDisplayName: MediKeypad
+        CFBundleDevelopmentRegion: ja
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        MKGroup: $(MK_GROUP)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.keyboard-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
+          NSExtensionAttributes: { IsASCIICapable: true, PrefersRightToLeft: false, PrimaryLanguage: ja, RequestsOpenAccess: true }
+    entitlements: { path: Keyboard/Keyboard.entitlements, properties: { com.apple.security.application-groups: [group.com.medikeypad.shared] } }
+  MediKeypadUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies: [{ target: MediKeypad }]
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: com.medikeypad.uitests, GENERATE_INFOPLIST_FILE: "YES", SWIFT_OBJC_BRIDGING_HEADER: "" } }
+schemes:
+  MediKeypad:
+    build: { targets: { MediKeypad: all, MediKeypadUITests: [test] } }
+    test: { targets: [MediKeypadUITests], config: Debug }
