@@ -30,7 +30,7 @@ final class KeyboardTests: XCTestCase {
         XCTAssertTrue(open("Keyboard"), settings.debugDescription)
         XCTAssertTrue(open("Keyboards"), settings.debugDescription)
         if !settings.staticTexts["MediKeypad"].exists {
-            XCTAssertTrue(open("Add New Keyboard...", "Add New Keyboard…"), settings.debugDescription)
+            XCTAssertTrue(open("AddNewKeyboard", "Add New Keyboard...", "Add New Keyboard…"), settings.debugDescription)
             XCTAssertTrue(open("MediKeypad"), settings.debugDescription)
         }
         shot("settings"); app.activate()
