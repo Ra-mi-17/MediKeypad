@@ -11,17 +11,29 @@ final class KeyboardTests: XCTestCase {
     }
     private func launch(_ args: String...) -> XCUIApplication { let a = XCUIApplication(); a.launchArguments = ["-mkReset"] + args; a.launch(); return a }
 
+    /// 設定アプリの行を探して押す（見えるまで右側の一覧を送る）
+    @discardableResult private func open(_ labels: String..., tries: Int = 6) -> Bool {
+        let p = NSCompoundPredicate(orPredicateWithSubpredicates: labels.map { NSPredicate(format: "label ==[c] %@ OR label BEGINSWITH[c] %@ OR identifier == %@", $0, $0 + ",", $0) })
+        for _ in 0..<tries {
+            for q in [settings.buttons, settings.cells, settings.staticTexts] {
+                let e = q.matching(p).firstMatch
+                if e.exists && e.isHittable { e.tap(); sleep(1); return true }
+            }
+            settings.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.75)).press(forDuration: 0.05, thenDragTo: settings.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.45))); sleep(1)
+        }
+        return false
+    }
     private func enableKeyboard(_ app: XCUIApplication) {
-        let open = app.buttons["設定を開く"]
-        guard open.waitForExistence(timeout: 5) else { return }   // すでに有効
-        open.tap()
-        let row = settings.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", ["Keyboards", "キーボード"])).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 20), settings.debugDescription); row.tap()
-        let sw = settings.switches["MediKeypad"].firstMatch
-        XCTAssertTrue(sw.waitForExistence(timeout: 10), settings.debugDescription)
-        // 行全体が1つの要素なので、右端のつまみを押す
-        if sw.value as? String != "1" { sw.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() }
-        sleep(1); shot("settings"); app.activate()
+        guard app.buttons["設定を開く"].waitForExistence(timeout: 5) else { return }   // すでに有効
+        settings.terminate(); settings.launch(); sleep(2)
+        XCTAssertTrue(open("com.apple.settings.general", "General"), settings.debugDescription)
+        XCTAssertTrue(open("Keyboard"), settings.debugDescription)
+        XCTAssertTrue(open("Keyboards"), settings.debugDescription)
+        if !settings.staticTexts["MediKeypad"].exists {
+            XCTAssertTrue(open("Add New Keyboard...", "Add New Keyboard…"), settings.debugDescription)
+            XCTAssertTrue(open("MediKeypad"), settings.debugDescription)
+        }
+        shot("settings"); app.activate()
     }
     private func focus(_ app: XCUIApplication, key: String) {
         let f = app.descendants(matching: .any)["trial"].firstMatch

@@ -34,7 +34,7 @@ struct HomeView: View {
             List {
                 if !enabled {
                     Section("はじめに") {
-                        Text("1. 下のボタンで設定を開き、「キーボード」をタップ\n2. 「MediKeypad」をオン\n3. AI・振動・コピー履歴を使うときは「フルアクセスを許可」もオン\n4. 文字を打つ画面で🌐を長押しし、MediKeypadを選択")
+                        Text("1. 下のボタンで設定を開き、「キーボード」をタップ\n2. 「MediKeypad」をオン\n3. AI・振動・コピー履歴を使うときは「フルアクセスを許可」もオン\n4. 文字を打つ画面で🌐を長押しし、MediKeypadを選択\n\n「キーボード」が見当たらないときは、設定の「一般 → キーボード → キーボード → 新しいキーボードを追加」から選べます。")
                         Button("設定を開く") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }
                     }
                 }

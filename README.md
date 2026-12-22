@@ -27,7 +27,7 @@ iOSはApp Store以外のアプリを直接インストールできません。**
 1. パソコンに [AltStore](https://altstore.io) または [Sideloadly](https://sideloadly.io) を入れます。
 2. [最新のリリース](https://github.com/Ra-mi-17/MediKeypad/releases/latest)から `MediKeypad-iOS.ipa` をダウンロードし、そのツールで iPhone・iPad にインストールします。アプリ拡張（App Extensions）を残すか聞かれたら、**残す**を選びます。キーボードの本体が拡張に入っているためです。
 3. 端末の「設定 → プライバシーとセキュリティ → デベロッパモード」をオンにし、「設定 → 一般 → VPNとデバイス管理」で自分のApple IDを信頼します。
-4. MediKeypad を開いて「設定を開く」→「キーボード」→ MediKeypad をオンにします。
+4. MediKeypad を開いて「設定を開く」→「キーボード」→ MediKeypad をオンにします。項目が見当たらないときは、設定の「一般 → キーボード → キーボード → 新しいキーボードを追加」から選びます。
 5. AI・振動・コピー履歴を使う場合は「フルアクセスを許可」もオンにします。ふつうの変換には必要ありません。
 
 無料のApple IDには、Appleの決まりで次の制限があります。
