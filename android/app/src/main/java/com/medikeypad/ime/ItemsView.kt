@@ -32,7 +32,7 @@ class ItemsView(context: Context, private val mode: Mode, private val onPick: (I
     private val paint = TextPaint(Paint.ANTI_ALIAS_FLAG)
     private val note = TextPaint(Paint.ANTI_ALIAS_FLAG)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private var textColor = 0; private var hintColor = 0; private var accent = 0; private var onAccent = 0; private var chipColor = 0
+    private var textColor = 0; private var hintColor = 0; private var accent = 0; private var onAccent = 0; private var chipColor = 0; private var chipText = 0
     private val scroller = OverScroller(context)
     private var offset = 0f
     private var extent = 0f
@@ -55,7 +55,7 @@ class ItemsView(context: Context, private val mode: Mode, private val onPick: (I
     override fun dispatchHoverEvent(e: MotionEvent) = a11y.dispatchHoverEvent(e) || super.dispatchHoverEvent(e)
 
     fun style(t: Theme) {
-        textColor = t.text; hintColor = t.hint; accent = t.accent; onAccent = t.textAccent; chipColor = t.keySpecial
+        textColor = t.barText; hintColor = t.barHint; chipText = t.textSpecial; accent = t.accent; onAccent = t.textAccent; chipColor = t.keySpecial
         paint.typeface = if (t.bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         layoutItems(); invalidate()
     }
@@ -119,7 +119,7 @@ class ItemsView(context: Context, private val mode: Mode, private val onPick: (I
             if (if (mode == Mode.STRIP) b.right < lo || b.left > hi else b.bottom < lo || b.top > hi) continue
             val i = items[n]; val on = n == selected
             if (on || i.chip) { fill.color = if (on) accent else chipColor; val m = 4 * d; c.drawRoundRect(b.left + m / 2, b.top + m, b.right - m / 2, b.bottom - m, 8 * d, 8 * d, fill) }
-            paint.color = if (on) onAccent else textColor; note.color = if (on) onAccent else hintColor
+            paint.color = if (on) onAccent else if (i.chip) chipText else textColor; note.color = if (on) onAccent else hintColor
             val noteW = if (i.note.isEmpty()) 0f else note.measureText(i.note) + 5 * d
             val room = b.width() - 16 * d - noteW
             val s = if (paint.measureText(i.text) > room) TextUtils.ellipsize(i.text, paint, room, TextUtils.TruncateAt.END).toString() else i.text

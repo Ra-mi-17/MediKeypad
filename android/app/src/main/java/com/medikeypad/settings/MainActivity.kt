@@ -53,15 +53,16 @@ fun rememberSettings(): Settings {
 }
 
 private val screens = listOf(
-    Triple("look", "見た目", "色・背景画像・透明度・キーの形"), Triple("input", "入力", "フリック／QWERTY、変換、音と振動"), Triple("words", "辞書と学習", "単語登録、追加辞書、AIで用語集を作る"),
+    Triple("look", "見た目", "テーマ・背景・色・形・キーボードの高さ"), Triple("input", "入力", "フリック／QWERTY、変換、音と振動"), Triple("words", "辞書と学習", "単語登録、追加辞書、AIで用語集を作る"),
     Triple("snippets", "定型文", "SOAP、所見、紹介状などのひな形"), Triple("ai", "AI", "Claudeによる校正・翻訳・要約"), Triple("about", "このアプリについて", "プライバシーとライセンス"))
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun App(screen: String, tick: Int, go: (String) -> Unit) {
+    LaunchedEffect(screen) { LookHistory.clear() }
     BackHandler(screen != "home") { go("home") }
     Scaffold(topBar = {
-        TopAppBar(title = { Text(screens.find { it.first == screen }?.second ?: "MediKeypad") }, navigationIcon = { if (screen != "home") TextButton({ go("home") }) { Text("‹ 戻る") } })
+        TopAppBar(title = { Text(screens.find { it.first == screen }?.second ?: "MediKeypad") }, navigationIcon = { if (screen != "home") TextButton({ go("home") }) { Text("‹ 戻る") } }, actions = { if (screen == "look") TextButton({ LookHistory.undo() }, enabled = LookHistory.any) { Text("元に戻す") } })
     }) { pad ->
         Box(Modifier.padding(pad).consumeWindowInsets(pad).imePadding().fillMaxSize(), Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {

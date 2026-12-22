@@ -14,6 +14,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.medikeypad.data.Settings
 import com.medikeypad.data.Store
@@ -32,27 +34,19 @@ fun <T : Any> Choice(title: String, options: List<Pair<T, String>>, value: T, su
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) { options.forEachIndexed { i, (v, l) -> SegmentedButton(v == value, { set(v) }, SegmentedButtonDefaults.itemShape(i, options.size), icon = {}) { Text(l, maxLines = 1) } } }
 }
 
-/** 指を離したときに保存するスライダー */
+/** 指を離したときに保存するスライダー。live を渡すと、動かしている間も呼ぶ */
 @Composable
-fun Slide(title: String, value: Float, range: ClosedFloatingPointRange<Float>, label: (Float) -> String, set: (Float) -> Unit) {
+fun Slide(title: String, value: Float, range: ClosedFloatingPointRange<Float>, label: (Float) -> String, step: Float = 0.01f, live: (Float) -> Unit = {}, set: (Float) -> Unit) {
     var v by remember(value) { mutableFloatStateOf(value) }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
         Row { Text(title, Modifier.weight(1f)); Text(label(v), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        Slider(v, { v = it }, valueRange = range, onValueChangeFinished = { set(Math.round(v * 100) / 100f) })
+        Slider(v, { n -> val r = Math.round(Math.round(n / step) * step * 100) / 100f; if (r != v) { v = r; live(r) } }, Modifier.semantics { contentDescription = title }, valueRange = range, onValueChangeFinished = { set(v) })
     }
 }
 val percent: (Float) -> String = { "${Math.round(it * 100)}%" }
 
 @Composable
-fun ColorRow(title: String, hex: String, set: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    val c = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color.Gray)
-    ListItem({ Text(title) }, Modifier.clickable { open = true }, trailingContent = { Box(Modifier.size(34.dp).clip(CircleShape).background(c).border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)) })
-    if (open) ColorDialog(title, c, { open = false }) { set(it); open = false }
-}
-
-@Composable
-private fun ColorDialog(title: String, initial: Color, close: () -> Unit, ok: (String) -> Unit) {
+fun ColorDialog(title: String, initial: Color, close: () -> Unit, ok: (String) -> Unit) {
     val hsv = remember { FloatArray(3).also { android.graphics.Color.colorToHSV(initial.toArgb(), it) } }
     var h by remember { mutableFloatStateOf(hsv[0]) }; var s by remember { mutableFloatStateOf(hsv[1]) }; var v by remember { mutableFloatStateOf(hsv[2]) }
     fun hex() = "#%06X".format(android.graphics.Color.HSVToColor(floatArrayOf(h, s, v)) and 0xFFFFFF)

@@ -3,6 +3,7 @@ package com.medikeypad.ime
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -13,8 +14,11 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.graphics.drawable.RippleDrawable
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
+import com.medikeypad.R
 import com.medikeypad.data.Settings
 import com.medikeypad.data.Store
 import com.medikeypad.data.Theme
@@ -23,36 +27,37 @@ import kotlin.math.max
 
 /** 背景 → 候補欄 → キー面／パネル → フリックガイド、の順に重ねるキーボード全体 */
 @SuppressLint("ViewConstructor")
-class KeyboardRoot(context: Context, host: KeysView.Host, onCandidate: (Int) -> Unit, onCandidateHold: (Int) -> Unit, onMenu: () -> Unit, onExpand: () -> Unit) : ViewGroup(context) {
+class KeyboardRoot(context: Context, host: KeysView.Host, onCandidate: (Int) -> Unit, onCandidateHold: (Int) -> Unit, onExpand: () -> Unit, onClose: () -> Unit) : ViewGroup(context) {
     private val d = resources.displayMetrics.density
     val keys = KeysView(context, host)
     val strip = ItemsView(context, ItemsView.Mode.STRIP, onCandidate, onCandidateHold)
-    private val menu = ItemsView(context, ItemsView.Mode.STRIP, { onMenu() })
     private val expand = ItemsView(context, ItemsView.Mode.STRIP, { onExpand() })
+    private val close = ImageView(context)
     private val guide = Guide(context)
     var panel: View? = null; private set
     private var theme: Theme = Store.settings.theme
     private var settings: Settings = Store.settings
     private var image: Bitmap? = null
     private var imageKey = ""
-    var bottomInset = 0; set(v) { if (field != v) { field = v; requestLayout() } }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
     init {
-        setWillNotDraw(false); menu.textSize = 22f; expand.textSize = 22f
-        addView(keys); addView(strip); addView(menu); addView(expand); addView(guide)
-        menu.set(listOf(ItemsView.Item("≡"))); expand.set(listOf(ItemsView.Item("▾")))
+        setWillNotDraw(false); expand.textSize = 22f; expand.visibility = GONE
+        addView(keys); addView(strip); addView(expand); addView(close); addView(guide)
+        expand.set(listOf(ItemsView.Item("▾")))
+        close.setImageResource(R.drawable.ic_hide); close.scaleType = ImageView.ScaleType.CENTER; close.contentDescription = "キーボードを閉じる"
+        close.background = RippleDrawable(ColorStateList.valueOf(0x33888888), null, null); close.setOnClickListener { onClose() }
     }
 
     fun apply(s: Settings) {
         settings = s; theme = s.theme
         keys.theme = theme; keys.sensitivity = s.num("flickSensitivity").coerceIn(0.5f, 2f)
-        strip.textSize = 18f * s.num("candidateSize"); listOf(strip, menu, expand).forEach { it.style(theme) }
+        strip.textSize = 18f * s.num("candidateSize"); listOf(strip, expand).forEach { it.style(theme) }; close.imageTintList = ColorStateList.valueOf(theme.barText)
         loadImage(); requestLayout(); invalidate()
     }
 
     fun setExpanded(on: Boolean) = expand.set(listOf(ItemsView.Item(if (on) "▴" else "▾")))
-    fun showExpand(on: Boolean) { expand.visibility = if (on) VISIBLE else INVISIBLE }
+    fun showExpand(on: Boolean) { val v = if (on) VISIBLE else GONE; if (expand.visibility != v) { expand.visibility = v; requestLayout() } }
 
     fun showPanel(v: View?) {
         panel?.let { removeView(it) }
@@ -77,6 +82,8 @@ class KeyboardRoot(context: Context, host: KeysView.Host, onCandidate: (Int) -> 
     private val tablet get() = resources.configuration.smallestScreenWidthDp >= 600
     private val landscape get() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     private fun rowHeight() = d * if (landscape && !tablet) 40f * settings.num("heightLandscape") else (if (tablet) 62f else 54f) * settings.num(if (landscape) "heightLandscape" else "height")
+    /** ナビゲーションバーなどと重ならないように、利用者が決めた分だけ持ち上げる */
+    private fun gap() = (d * settings.num(if (landscape) "bottomGapLandscape" else "bottomGap").coerceIn(0f, 160f)).toInt()
     private fun barHeight() = d * 44f * settings.num("candidateSize").coerceIn(0.8f, 1.5f)
 
     /** 片手モードとタブレットのフリック面では、キー面を狭めて寄せる */
@@ -88,20 +95,20 @@ class KeyboardRoot(context: Context, host: KeysView.Host, onCandidate: (Int) -> 
     }
 
     override fun onMeasure(ws: Int, hs: Int) {
-        val w = MeasureSpec.getSize(ws)
+        val full = MeasureSpec.getSize(ws); val w = full - paddingLeft - paddingRight  // 余白はナビゲーションバーやカメラ穴の分
         val keysH = (rowHeight() * 4).toInt() + if (keys.layout.rows > 4) (rowHeight() * 0.8f).toInt() else 0
-        val bar = barHeight().toInt(); val h = bar + keysH + bottomInset + (4 * d).toInt()
+        val bar = barHeight().toInt(); val h = bar + keysH + paddingBottom + gap() + (4 * d).toInt()
         fun m(v: View, cw: Int, ch: Int) = v.measure(MeasureSpec.makeMeasureSpec(cw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(ch, MeasureSpec.EXACTLY))
         val side = (44 * d).toInt()
-        m(keys, keyArea(w).second, keysH); m(strip, w - side * 2, bar); m(menu, side, bar); m(expand, side, bar); m(guide, w, h); panel?.let { m(it, w, keysH) }
-        setMeasuredDimension(w, h)
+        m(keys, keyArea(w).second, keysH); m(strip, w - side * (if (expand.visibility == GONE) 1 else 2), bar); m(expand, side, bar); m(close, side, bar); m(guide, full, h); panel?.let { m(it, w, keysH) }
+        setMeasuredDimension(full, h)
     }
 
     override fun onLayout(ch: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val w = r - l; val bar = strip.measuredHeight; val side = menu.measuredWidth
-        menu.layout(0, 0, side, bar); strip.layout(side, 0, w - side, bar); expand.layout(w - side, 0, w, bar)
-        val (x, kw) = keyArea(w)
-        keys.layout(x, bar, x + kw, bar + keys.measuredHeight); panel?.layout(0, bar, w, bar + keys.measuredHeight); guide.layout(0, 0, w, b - t)
+        val x0 = paddingLeft; val w = r - l - paddingRight; val bar = strip.measuredHeight; val side = close.measuredWidth
+        strip.layout(x0, 0, x0 + strip.measuredWidth, bar); expand.layout(w - side * 2, 0, w - side, bar); close.layout(w - side, 0, w, bar)
+        val (x, kw) = keyArea(w - x0)
+        keys.layout(x0 + x, bar, x0 + x + kw, bar + keys.measuredHeight); panel?.layout(x0, bar, w, bar + keys.measuredHeight); guide.layout(0, 0, r - l, b - t)
     }
 
     override fun onDraw(c: Canvas) {
@@ -117,6 +124,14 @@ class KeyboardRoot(context: Context, host: KeysView.Host, onCandidate: (Int) -> 
             paint.color = theme.bg; paint.alpha = 190; c.drawRect(0f, 0f, width.toFloat(), strip.bottom.toFloat(), paint)
         }
         paint.alpha = 255
+    }
+
+    /** その場所の色を決めている部分（見た目の設定で、触った所の色を選ぶため） */
+    fun partAt(x: Float, y: Float): String {
+        if (y < strip.bottom) return if (x < 110 * d) "accent" else "bg"
+        if (y > keys.bottom || x < keys.left || x > keys.right) return "bg"
+        val k = keys.keyAt(x - keys.left, y - keys.top)
+        return when (k?.kind) { "sp" -> "keySpecial"; "ac" -> "accent"; else -> "key" }
     }
 
     fun guide(k: Key, b: RectF, dir: Int, flickGuide: Boolean) { b.offset(keys.left.toFloat(), keys.top.toFloat()); guide.show(k, b, dir, keys.layout.flick, flickGuide) }

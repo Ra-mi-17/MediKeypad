@@ -31,6 +31,8 @@ class Theme(val json: JSONObject) {
     val shadow get() = json.optBoolean("shadow"); val fontScale get() = num("fontScale", 1f); val bold get() = json.optBoolean("bold")
     private fun num(k: String, d: Float) = json.optDouble(k, d.toDouble()).toFloat()
     private fun color(k: String) = runCatching { Color.parseColor(json.getString(k)) }.getOrDefault(Color.GRAY)
+    /** 候補欄やパネル（背景の上に直接書く所）の文字色 */
+    val barText get() = Colors.readable(bg, text); val barHint get() = Colors.readable(bg, hint, 2.5f)
     fun with(k: String, v: Any) = Theme(JSONObject(json.toString()).put(k, v))
 }
 
@@ -78,10 +80,12 @@ object Store {
         return d
     }
 
-    fun set(k: String, v: Any) = replace(JSONObject(settings.json.toString()).put(k, v))
-    fun setTheme(t: Theme) = set("theme", t.json)
-    fun replace(j: JSONObject) {
+    /** save = false は、スライダーを動かしている間の見た目の確認用（ファイルには書かない） */
+    fun set(k: String, v: Any, save: Boolean = true) = replace(JSONObject(settings.json.toString()).put(k, v), save)
+    fun setTheme(t: Theme, save: Boolean = true) = set("theme", t.json, save)
+    fun replace(j: JSONObject, save: Boolean = true) {
         settings = Settings(merge(j))
+        if (!save) { notifyChanged(); return }
         val tmp = File(file.path + ".tmp"); tmp.writeText(settings.json.toString()); tmp.renameTo(file)
         notifyChanged()
     }
@@ -115,7 +119,7 @@ object Store {
         val opt = BitmapFactory.Options().apply { inSampleSize = Integer.highestOneBit(maxOf(1, maxOf(o.outWidth, o.outHeight) / 1600)) }
         val bmp = app.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opt) } ?: return null
         val name = "bg_${System.currentTimeMillis()}.jpg"
-        imageDir.listFiles()?.forEach { it.delete() }
+        imageDir.listFiles()?.forEach { if (it.name != settings.theme.image) it.delete() }  // 直前の画像は「元に戻す」用に残す
         File(imageDir, name).outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 88, it) }
         return name
     }

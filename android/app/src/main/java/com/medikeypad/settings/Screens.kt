@@ -2,16 +2,12 @@ package com.medikeypad.settings
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.graphics.RectF
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -27,84 +23,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import com.medikeypad.data.Claude
 import com.medikeypad.data.Store
-import com.medikeypad.data.Theme
 import com.medikeypad.data.Titled
-import com.medikeypad.ime.ItemsView
-import com.medikeypad.ime.Key
-import com.medikeypad.ime.KeyLayout
-import com.medikeypad.ime.KeyboardRoot
-import com.medikeypad.ime.KeysView
 import org.json.JSONObject
-
-private object PreviewHost : KeysView.Host {
-    override fun onKeyDown(k: Key) {}
-    override fun onKey(k: Key, dir: Int, repeat: Boolean) {}
-    override fun onLongPress(k: Key) = false
-    override fun onCursorDrag(steps: Int) {}
-    override fun labelFor(k: Key) = k.label
-    override fun isActive(k: Key) = false
-    override fun showGuide(k: Key, bounds: RectF, dir: Int) {}
-    override fun hideGuide() {}
-}
-
-@Composable
-fun LookScreen() {
-    val s = rememberSettings(); val t = s.theme; val c = LocalContext.current
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) { val n = Store.importImage(u); if (n != null) Store.setTheme(Store.settings.theme.with("image", n)) else Toast.makeText(c, "画像を読み込めませんでした", Toast.LENGTH_SHORT).show() } }
-    fun put(k: String, v: Any) = Store.setTheme(Store.settings.theme.with(k, v))
-    AndroidView({ KeyboardRoot(it, PreviewHost, {}, {}, {}, {}) }, Modifier.fillMaxWidth()) { v ->
-        v.keys.layout = KeyLayout.get("ja_" + s.str("jaLayout")); v.apply(s)
-        v.strip.set(listOf(ItemsView.Item("心筋梗塞", marked = true), ItemsView.Item("心筋梗塞後症候群", marked = true), ItemsView.Item("新金庫")), 0)
-    }
-    Column(Modifier.verticalScroll(rememberScrollState())) {
-        Section("テーマ")
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp)) { Store.themes.forEach { ThemeChip(it, it.name == t.name) { Store.setTheme(Theme(JSONObject(it.json.toString()).put("image", t.image).put("imageOpacity", t.imageOpacity.toDouble()).put("imageBlur", t.imageBlur.toDouble()))) } } }
-        Section("背景画像")
-        Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-            Button({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text(if (t.image.isEmpty()) "画像を選ぶ" else "画像を変える") }
-            if (t.image.isNotEmpty()) OutlinedButton({ put("image", "") }) { Text("外す") }
-        }
-        if (t.image.isNotEmpty()) { Slide("画像の濃さ", t.imageOpacity, 0f..1f, percent) { put("imageOpacity", it) }; Slide("ぼかし", t.imageBlur, 0f..12f, { "%.0f".format(it) }) { put("imageBlur", it) } }
-        Section("透明度")
-        Slide("キーの不透明度", t.keyOpacity, 0f..1f, percent) { put("keyOpacity", it) }
-        Slide("背景の不透明度", t.bgOpacity, 0f..1f, percent) { put("bgOpacity", it) }
-        Section("形と文字")
-        Slide("キーの丸み", t.radius, 0f..28f, { "%.0f".format(it) }) { put("radius", it) }
-        Slide("キーの間隔", t.gap, 0f..8f, { "%.1f".format(it) }) { put("gap", it) }
-        Slide("枠線の太さ", t.border, 0f..3f, { "%.1f".format(it) }) { put("border", it) }
-        Slide("文字の大きさ", t.fontScale, 0.7f..1.5f, percent) { put("fontScale", it) }
-        ListItem({ Text("太字") }, trailingContent = { Switch(t.bold, { put("bold", it) }) }); ListItem({ Text("キーの影") }, trailingContent = { Switch(t.shadow, { put("shadow", it) }) })
-        Section("大きさと位置")
-        Slide("高さ（縦画面）", s.num("height"), 0.7f..1.4f, percent) { Store.set("height", it) }
-        Slide("高さ（横画面）", s.num("heightLandscape"), 0.7f..1.4f, percent) { Store.set("heightLandscape", it) }
-        Slide("候補の文字の大きさ", s.num("candidateSize"), 0.8f..1.5f, percent) { Store.set("candidateSize", it) }
-        Choice("片手モード", listOf("left" to "左寄せ", "off" to "オフ", "right" to "右寄せ"), s.str("oneHanded"), "タブレットのフリック入力では、左右の置き場所になります") { Store.set("oneHanded", it) }
-        Section("色")
-        listOf("bg" to "背景（上）", "bg2" to "背景（下）", "key" to "文字キー", "keySpecial" to "機能キー", "accent" to "強調色", "text" to "文字", "textSpecial" to "機能キーの文字", "textAccent" to "強調色の上の文字", "hint" to "補助の文字", "borderColor" to "枠線").forEach { (k, l) -> ColorRow(l, t.json.optString(k)) { put(k, it) } }
-        Section("テーマの受け渡し")
-        Text("配色をテキストでコピーして、別の端末やiPhone版に貼り付けられます。背景画像は含みません。", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
-        val clip = remember { c.getSystemService(ClipboardManager::class.java) }
-        Row(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
-            OutlinedButton({ clip.setPrimaryClip(ClipData.newPlainText("theme", JSONObject(t.json.toString()).put("image", "").toString())) }) { Text("コピー") }
-            OutlinedButton({
-                val j = runCatching { JSONObject(clip.primaryClip?.getItemAt(0)?.text.toString()) }.getOrNull()
-                if (j != null && j.has("key") && j.has("bg")) Store.setTheme(Theme(j.put("image", t.image))) else Toast.makeText(c, "コピーした内容はテーマではありません", Toast.LENGTH_SHORT).show()
-            }) { Text("貼り付け") }
-        }
-        Spacer(Modifier.height(24.dp))
-    }
-}
-
-@Composable
-private fun ThemeChip(t: Theme, on: Boolean, pick: () -> Unit) = Column(Modifier.padding(4.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = pick).padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-    Row(Modifier.clip(RoundedCornerShape(8.dp)).background(Color(t.bg)).border(if (on) 3.dp else 1.dp, if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp)).padding(10.dp), Arrangement.spacedBy(4.dp)) {
-        listOf(t.key, t.keySpecial, t.accent).forEach { Box(Modifier.size(18.dp, 24.dp).clip(RoundedCornerShape(4.dp)).background(Color(it))) }
-    }
-    Text(t.name, style = MaterialTheme.typography.labelSmall)
-}
 
 @Composable
 fun InputScreen() {

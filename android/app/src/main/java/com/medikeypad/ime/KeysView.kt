@@ -91,7 +91,7 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         }
     }
 
-    private fun keyAt(x: Float, y: Float): Key? {
+    fun keyAt(x: Float, y: Float): Key? {
         val gx = (x / (width / layout.cols)).coerceIn(0f, layout.cols - 0.001f); val gy = (y / (height.toFloat() / layout.rows)).coerceIn(0f, layout.rows - 0.001f)
         // すき間を押しても、同じ段の一番近いキーに割り当てる
         return layout.keys.filter { gy >= it.y && gy < it.y + it.h }.minByOrNull { if (gx < it.x) it.x - gx else if (gx > it.x + it.w) gx - it.x - it.w else 0f }

@@ -12,19 +12,20 @@ const shot = n => { if (out) fs.writeFileSync(`${out}/${n}.png`, execFileSync('a
 const PKG = 'com.medikeypad', IME = `${PKG}/.ime.KeyboardService`;
 
 const debug = !/not debuggable|unknown package/.test(sh(`run-as ${PKG} id 2>&1 || true`));
-let layout, W, bottom, density, scale = 1;
+let layout, W, bottom, density, scale = 1, gap = 0;   // gap: 「位置・高さ」で持ち上げた分
 function measure() {
   const size = sh('dumpsys window displays').match(/cur=(\d+)x(\d+)/); W = +size[1];
   density = +sh('wm density').match(/(\d+)\s*$/)[1] / 160;
-  const nav = sh('dumpsys window').match(/type=navigationBars frame=\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
-  bottom = nav && +nav[1] === 0 && +nav[2] > 0 ? +nav[2] : +size[2];
+  const nav = sh('dumpsys window').match(/type=(?:navigationBars|ITYPE_NAVIGATION_BAR),? frame=\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
+  bottom = nav && +nav[1] === 0 && +nav[2] > 0 ? +nav[2] : +size[2]; gap = 0;
+  if (+sh('getprop ro.build.version.sdk') < 35) bottom = +size[2] - Math.round(48 * density);   // 古いOSのキーボードの下には、標準の高さのバーが付く
 }
 const use = n => { layout = layouts[n]; };
 function pos(k) {
-  const row = 54 * density * scale, h = row * 4 + (layout.rows > 4 ? row * 0.8 : 0), top = bottom - 4 * density - h, cw = W / layout.cols, rh = h / layout.rows;
+  const row = 54 * density * scale, h = row * 4 + (layout.rows > 4 ? row * 0.8 : 0), top = bottom - (4 + gap) * density - h, cw = W / layout.cols, rh = h / layout.rows;
   return [(k.x + k.w / 2) * cw, top + (k.y + k.h / 2) * rh].map(Math.round);
 }
-const barY = () => Math.round(bottom - (54 * 4 * scale + (layout.rows > 4 ? 54 * 0.8 * scale : 0) + 4 + 22) * density);
+const barY = () => Math.round(bottom - (54 * 4 * scale + (layout.rows > 4 ? 54 * 0.8 * scale : 0) + 4 + gap + 22) * density);
 function cmd(c) {  // c: 文字、または {動作}
   if (c.startsWith('{')) { const k = layout.keys.find(k => k.a === c.slice(1, -1)); const [x, y] = pos(k); return `input tap ${x} ${y}`; }
   for (const k of layout.keys) {
@@ -62,7 +63,7 @@ const tests = {
     start(); use('ja_flick');
     type('しんきんこうそく'); check('フリックの未確定', 'しんきんこうそく'); shot('flick_candidates');
     type('{space}'); shot('flick_convert'); type('{enter}'); check('変換して確定', '心筋梗塞');
-    type('{undo}'); check('確定の取り消し', 'しんきんこうそく'); bar(100); check('候補をタップ', '心筋梗塞');
+    type('{undo}'); check('確定の取り消し', 'しんきんこうそく'); bar(50); check('候補をタップ', '心筋梗塞');
     type('の'); type('{enter}'); type('{backspace}'); check('削除', '心筋梗塞');
     type('じゅうしょう'); type('{space}{enter}'); check('濁点・小文字', /^心筋梗塞(重症|重傷)$/);
     type('{mode}'); use('en_qwerty'); type('dyspnea'); check('英語', /重[症傷]dyspnea$/); type('{space}'); check('英語の空白', /dyspnea $/);
@@ -92,9 +93,19 @@ const tests = {
   },
   panels() {
     start(); use('ja_flick');
-    bar(82); shot('emoji'); sh(`input tap ${W / 2 | 0} ${bottom - Math.round(130 * density)}`); sleep(300); check('絵文字', /\p{Extended_Pictographic}/u);
-    sh(`input tap ${Math.round(W * 0.1)} ${bottom - Math.round(24 * density)}`); sleep(300); bar(140); shot('symbols');
-    sh(`input tap ${Math.round(W * 0.1)} ${bottom - Math.round(24 * density)}`); sleep(300); bar(215); shot('snippets');
+    bar(38); shot('emoji'); sh(`input tap ${W / 2 | 0} ${bottom - Math.round(130 * density)}`); sleep(300); check('絵文字', /\p{Extended_Pictographic}/u);
+    sh(`input tap ${Math.round(W * 0.1)} ${bottom - Math.round(24 * density)}`); sleep(300); bar(108); shot('symbols');
+    sh(`input tap ${Math.round(W * 0.1)} ${bottom - Math.round(24 * density)}`); sleep(300); bar(175); shot('snippets');
+  },
+  place() {
+    const open = () => /mInputShown=true/.test(sh('dumpsys input_method'));
+    start(); use('ja_flick'); check('キーボードが開く', 'true', String(open()));
+    sh(`input tap ${W - Math.round(22 * density)} ${barY()}`); sleep(900); check('閉じるボタン', 'false', String(open()));
+    start(); type('あ'); sh(`input tap ${W - Math.round(22 * density)} ${barY()}`); sleep(900); check('入力中でも閉じる', 'false', String(open()));
+    start(); sh(`input swipe ${Math.round(330 * density)} ${barY()} ${Math.round(10 * density)} ${barY()} 150`); sleep(900); bar(150); shot('adjust_start');
+    for (let i = 0; i < 5; i++) { bar(90); gap += 8; } shot('adjust_up'); bar(150); gap -= 8; bar(30); shot('raised');
+    type('しんきんこうそく{space}{enter}'); check('持ち上げた位置で入力', '心筋梗塞'); shot('predictions');
+    bar(48); shot('menu'); bar(38); sh(`input tap ${W / 2 | 0} ${bottom - Math.round((130 + gap) * density)}`); sleep(300); check('予測からメニューへ', /^心筋梗塞\p{Extended_Pictographic}/u);
   },
 };
 for (const [n, f] of Object.entries(tests)) if (!only || only.split(',').includes(n)) { try { f(); } catch (e) { bad++; console.log('NG  ' + n + ': ' + e.message); shot('error_' + n); } }

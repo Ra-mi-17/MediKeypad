@@ -42,7 +42,8 @@ class KeyboardService : InputMethodService(), KeysView.Host {
     private var shift = 0                // 0:小文字 1:次の1文字だけ大文字 2:大文字固定
     private var direct = false           // パスワード・URL など、変換せず直接入力する欄
     private var secret = false           // 学習・履歴を残さない欄
-    private var menuOpen = false
+    private var adjusting = false        // 位置と高さを調節中
+    private var dismissed = false        // 次の語の予測をたたんで、メニューを出している
     private var loadedDictionary = -1
     private var lastEdit = 0L
     private var lastTap: Pair<Key, Long>? = null
@@ -73,10 +74,10 @@ class KeyboardService : InputMethodService(), KeysView.Host {
     }
 
     override fun onCreateInputView(): View {
-        val r = KeyboardRoot(this, this, ::pick, ::hold, { menuOpen = !menuOpen; refresh() }, ::toggleExpanded)
+        val r = KeyboardRoot(this, this, ::pick, ::hold, ::toggleExpanded, { requestHideSelf(0) })
         r.setOnApplyWindowInsetsListener { _, i ->
             // 古いOSでは IME のウィンドウがナビゲーションバーの上に置かれるので余白は不要
-            r.bottomInset = if (Build.VERSION.SDK_INT >= 35) i.getInsets(WindowInsets.Type.navigationBars() or WindowInsets.Type.displayCutout()).bottom else 0
+            if (Build.VERSION.SDK_INT >= 35) i.getInsets(WindowInsets.Type.navigationBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.tappableElement()).let { r.setPadding(it.left, 0, it.right, it.bottom) }
             i
         }
         root = r; applySettings(); refresh()
@@ -96,7 +97,7 @@ class KeyboardService : InputMethodService(), KeysView.Host {
         secret = password || info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
         val wasDirect = direct
         direct = password || numeric || cls == InputType.TYPE_NULL || (text && variation in setOf(InputType.TYPE_TEXT_VARIATION_URI, InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS))
-        if (!restarting) { engine.clear(); engine.resetContext(); selected = -1; menuOpen = false; root?.showPanel(null) }
+        if (!restarting) { engine.clear(); engine.resetContext(); selected = -1; adjusting = false; dismissed = false; root?.showPanel(null) }
         if (direct && !numeric && !wasDirect) japanese = false else if (!direct && wasDirect) japanese = true
         page = if (numeric) "num" else "main"
         shift = 0; applySettings(); autoCapitalize(); refresh()
@@ -137,12 +138,16 @@ class KeyboardService : InputMethodService(), KeysView.Host {
         state = if (direct) EngineState.EMPTY else engine.state()
         val r = root ?: return
         if (r.panel?.tag == "candidates" && !engine.composing) closePanel()
-        val idle = state.candidates.isEmpty()
-        if (menuOpen || idle) { r.strip.set(MENU.map { ItemsView.Item(it.first, chip = true) }); r.showExpand(false) }
-        else { r.strip.set(state.candidates.map(::item), selected); r.showExpand(engine.composing); (r.panel?.takeIf { it.tag == "candidates" } as? ItemsView)?.set(state.candidates.map(::item), selected) }
+        if (engine.composing) { dismissed = false; adjusting = false }
+        if (adjusting) { r.strip.set(ADJUST.map { ItemsView.Item(it.first, chip = true) }, keepOffset = true); r.showExpand(false) }
+        else if (menu) { r.strip.set(MENU.map { ItemsView.Item(it.first, chip = true) }); r.showExpand(false) }
+        else if (!engine.composing) { r.strip.set(listOf(ItemsView.Item("メニュー", chip = true)) + state.candidates.map(::item)); r.showExpand(false) }  // 次の語の予測
+        else { r.strip.set(state.candidates.map(::item), selected); r.showExpand(true); (r.panel?.takeIf { it.tag == "candidates" } as? ItemsView)?.set(state.candidates.map(::item), selected) }
         r.keys.invalidate()
     }
 
+    /** 候補欄にメニューを出しているか */
+    private val menu get() = dismissed || state.candidates.isEmpty()
     private fun item(c: Candidate) = ItemsView.Item(c.text.replace('\n', ' '), c.note, c.medical)
 
     /** 未確定文字列を入力欄に反映する */
@@ -168,8 +173,9 @@ class KeyboardService : InputMethodService(), KeysView.Host {
     }
 
     private fun pick(i: Int) {
-        if (menuOpen || state.candidates.isEmpty()) { MENU.getOrNull(i)?.second?.invoke(this); return }
-        feedback(); choose(i)
+        if (adjusting) { ADJUST.getOrNull(i)?.second?.invoke(this); return }
+        if (menu) { MENU.getOrNull(i)?.second?.invoke(this); return }
+        if (engine.composing) { feedback(); choose(i) } else if (i == 0) { dismissed = true; refresh() } else { feedback(); choose(i - 1) }
     }
 
     private fun choose(i: Int) {
@@ -182,9 +188,9 @@ class KeyboardService : InputMethodService(), KeysView.Host {
     }
 
     private fun hold(i: Int) {
-        val c = state.candidates.getOrNull(i) ?: return
-        if (menuOpen) return
-        if (engine.forget(i)) { toast("「${c.text}」を学習から削除しました"); refresh() } else toast(if (c.medical) "医学用語辞書の語です" else "標準辞書の語です")
+        if (adjusting || menu) return
+        val n = if (engine.composing) i else i - 1; val c = state.candidates.getOrNull(n) ?: return
+        if (engine.forget(n)) { toast("「${c.text}」を学習から削除しました"); refresh() } else toast(if (c.medical) "医学用語辞書の語です" else "標準辞書の語です")
     }
 
     /** 選択中の候補、または未確定文字列を確定する */
@@ -232,7 +238,7 @@ class KeyboardService : InputMethodService(), KeysView.Host {
     }
 
     override fun onKey(k: Key, dir: Int, repeat: Boolean) {
-        if (menuOpen) menuOpen = false
+        dismissed = false
         when (k.action) {
             "" -> character(k, dir)
             "backspace" -> if (dir == 1) deleteLine() else backspace()
@@ -426,12 +432,21 @@ class KeyboardService : InputMethodService(), KeysView.Host {
     private fun cycleHand() { val n = when (settings.str("oneHanded")) { "off" -> "right"; "right" -> "left"; else -> "off" }; Store.set("oneHanded", n) }
     private fun openSettings(tab: String = "") { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("tab", tab)) }
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
-    private fun leave(f: () -> Unit) { menuOpen = false; f() }
+
+    /** 位置と高さの調節。結果を見ながら動かせるように、キーは出したまま候補欄のボタンで行う */
+    private fun adjust(gap: Int = 0, height: Float = 0f) {
+        val side = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) "Landscape" else ""
+        if (gap != 0) Store.set("bottomGap$side", (settings.num("bottomGap$side") + gap).coerceIn(0f, 160f))
+        if (height != 0f) Store.set("height$side", Math.round((settings.num("height$side") + height).coerceIn(0.7f, 1.4f) * 100) / 100f)
+    }
 
     private companion object {
         val MENU: List<Pair<String, KeyboardService.() -> Unit>> = listOf(
-            "絵文字" to { leave { openPalette(true) } }, "記号" to { leave { openPalette(false) } }, "定型文" to { leave { openSnippets() } },
-            "AI" to { leave { openAi() } }, "コピー履歴" to { leave { openClips() } }, "片手" to { leave { cycleHand() } },
-            "単語登録" to { leave { openSettings("words") } }, "設定" to { leave { openSettings() } }, "閉じる" to { leave { requestHideSelf(0) } })
+            "絵文字" to { openPalette(true) }, "記号" to { openPalette(false) }, "定型文" to { openSnippets() },
+            "AI" to { openAi() }, "コピー履歴" to { openClips() }, "片手" to { cycleHand() }, "位置・高さ" to { adjusting = true; toast("上へ・下へ: キーボードの位置\n縮める・広げる: キーの高さ"); refresh() },
+            "単語登録" to { openSettings("words") }, "設定" to { openSettings() })
+        val ADJUST: List<Pair<String, KeyboardService.() -> Unit>> = listOf(
+            "完了" to { adjusting = false; refresh() }, "上へ" to { adjust(gap = 8) }, "下へ" to { adjust(gap = -8) },
+            "縮める" to { adjust(height = -0.05f) }, "広げる" to { adjust(height = 0.05f) })
     }
 }
