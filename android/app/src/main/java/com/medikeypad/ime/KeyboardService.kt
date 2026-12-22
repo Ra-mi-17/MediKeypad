@@ -20,6 +20,7 @@ import android.text.style.UnderlineSpan
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
@@ -116,7 +117,7 @@ class KeyboardService : InputMethodService(), KeysView.Host {
         window?.window?.let { w ->
             val t = settings.theme
             @Suppress("DEPRECATION") if (Build.VERSION.SDK_INT < 35) w.navigationBarColor = t.bg2
-            if (Build.VERSION.SDK_INT >= 30) w.insetsController?.setSystemBarsAppearance(if (Color.luminance(t.bg2) > 0.5f) 16 else 0, 16)
+            if (Build.VERSION.SDK_INT >= 30) WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS.let { w.insetsController?.setSystemBarsAppearance(if (Color.luminance(t.bg2) > 0.5f) it else 0, it) }
         }
     }
 

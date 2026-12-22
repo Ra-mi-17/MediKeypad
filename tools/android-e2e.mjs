@@ -11,6 +11,7 @@ const sleep = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0,
 const shot = n => { if (out) fs.writeFileSync(`${out}/${n}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { env, maxBuffer: 1 << 26 })); };
 const PKG = 'com.medikeypad', IME = `${PKG}/.ime.KeyboardService`;
 
+const debug = !/not debuggable|unknown package/.test(sh(`run-as ${PKG} id 2>&1 || true`));
 let layout, W, bottom, density, scale = 1;
 function measure() {
   const size = sh('dumpsys window displays').match(/cur=(\d+)x(\d+)/); W = +size[1];
@@ -45,7 +46,8 @@ function field() {
   throw Error('入力欄が見つかりません');
 }
 function start(settings = {}) {
-  sh(`am force-stop ${PKG}; run-as ${PKG} sh -c 'rm -rf files/learning files/settings.json shared_prefs/recent.xml; echo ${Buffer.from(JSON.stringify(settings)).toString('base64')} | base64 -d > files/settings.json'`);
+  if (!debug) sh(`pm clear ${PKG}; ime enable ${IME}`);  // 配布版は中のファイルに触れないので丸ごと初期化する
+  else sh(`am force-stop ${PKG}; run-as ${PKG} sh -c 'rm -rf files/learning files/settings.json shared_prefs/recent.xml; echo ${Buffer.from(JSON.stringify(settings)).toString('base64')} | base64 -d > files/settings.json'`);
   sh(`ime set ${IME}; am start -W -n ${PKG}/.settings.MainActivity`); sleep(1500);
   sh('uiautomator dump /sdcard/u.xml'); const b = sh('cat /sdcard/u.xml').match(/class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
   sh(`input tap ${(+b[1] + +b[3]) >> 1} ${(+b[2] + +b[4]) >> 1}`); sleep(1300); measure();
@@ -66,6 +68,7 @@ const tests = {
     type('{mode}'); use('en_qwerty'); type('dyspnea'); check('英語', /重[症傷]dyspnea$/); type('{space}'); check('英語の空白', /dyspnea $/);
   },
   romaji() {
+    if (!debug) { console.log('--  ローマ字はデバッグ版でだけ試験します'); return; }
     start({ jaLayout: 'qwerty' }); use('ja_qwerty');
     type('koukeTuatu'.toLowerCase()); check('ローマ字の未確定', 'こうけつあつ'); type('{space}'); shot('qwerty_convert'); type('{enter}'); check('ローマ字変換', '高血圧');
     type('copd'); shot('abbreviation'); type('{space}{enter}'); check('略語', /^高血圧(COPD|慢性閉塞性肺疾患)$/);
