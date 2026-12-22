@@ -66,7 +66,7 @@ final class KeyboardTests: XCTestCase {
     /// iPadなど🌐を出す機種では「↶」キーが🌐になるので、メニューの「取り消し」を使う
     private func undo(_ app: XCUIApplication) {
         let m = app.descendants(matching: .any)["mk-item-取り消し"].firstMatch
-        if !m.exists { app.descendants(matching: .any)["mk-item-☰"].firstMatch.tap(); sleep(1) }
+        if !m.exists { app.descendants(matching: .any)["mk-item-≡"].firstMatch.tap(); sleep(1) }
         if m.exists { m.tap() } else { tap(app, "undo") }
     }
     /// Webページの入力欄（電子カルテなど）

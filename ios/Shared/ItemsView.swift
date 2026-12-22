@@ -92,7 +92,7 @@ final class ItemsView: UIScrollView, UIScrollViewDelegate {
             if elements == nil {
                 elements = zip(items, boxes).enumerated().map { n, v in
                     let e = ItemElement(accessibilityContainer: self)
-                    e.accessibilityLabel = v.0.marked ? v.0.text + "、医学用語" : v.0.text; e.accessibilityIdentifier = "mk-item-" + v.0.text
+                    e.accessibilityLabel = v.0.marked ? v.0.text + "、医学用語" : ["≡": "メニュー", "▾": "候補を広げる", "▴": "候補を閉じる"][v.0.text] ?? v.0.text; e.accessibilityIdentifier = "mk-item-" + v.0.text
                     e.accessibilityTraits = .button; e.accessibilityFrameInContainerSpace = v.1; e.act = { [weak self] in self?.onPick(n) }
                     return e
                 }
