@@ -336,6 +336,72 @@ static bool evaluate(const std::string &s, double *out) {
   *out = v; return true;
 }
 
+namespace {
+/// 数の読み（にじゅうさん、さんじゅうななてんご）を先頭から読む
+struct NumberReader {
+  std::string_view s; size_t p = 0; int words = 0; bool tail = false;  // tail: 「いっ」「じゅっ」など、後ろに語が続く形で終わった
+  bool eat(std::string_view w) { if (s.substr(p, w.size()) != w) return false; p += w.size(); return true; }
+  int digit() {
+    static const std::pair<const char *, int> d[] = {{"きゅう", 9}, {"いち", 1}, {"さん", 3}, {"よん", 4}, {"ろく", 6}, {"なな", 7}, {"しち", 7}, {"はち", 8}, {"ぜろ", 0}, {"に", 2}, {"ご", 5}, {"いっ", -1}, {"ろっ", -6}, {"はっ", -8}, {"し", 4}, {"よ", 4}, {"く", 9}};
+    for (auto &[w, v] : d) if (eat(w)) { words++; tail = v < 0; return std::abs(v); }
+    return -1;
+  }
+  int place(int below) {
+    static const std::pair<const char *, int> d[] = {{"せん", 1000}, {"ぜん", 1000}, {"ひゃく", 100}, {"びゃく", 100}, {"ぴゃく", 100}, {"じゅう", 10}, {"じゅっ", -10}, {"じっ", -10}, {"ひゃっ", -100}};
+    for (auto &[w, v] : d) if (std::abs(v) < below && eat(w)) { words++; tail = v < 0; return std::abs(v); }
+    return 0;
+  }
+  long long section() {  // 1万未満
+    long long v = 0; int below = 10000; bool any = false;
+    while (true) {
+      const size_t at = p; const int w = words; const bool tl = tail;
+      const int d = digit();
+      const int pl = d == 0 ? 0 : place(below);
+      if (pl) { v += (d < 0 ? 1 : d) * pl; below = pl; any = true; continue; }
+      if (d < 0) { p = at; words = w; tail = tl; break; }
+      if (d == 0 && any) return -1;
+      v += d; any = true; break;
+    }
+    return any ? v : -1;
+  }
+  /// 読めた数を算用数字で返す。読めなければ空
+  std::string read() {
+    long long total = 0, sec = section(); if (sec < 0) return "";
+    if (sec > 0 && eat("おく")) { words++; tail = false; total = sec * 100000000LL; sec = section(); if (sec < 0) return std::to_string(total); }
+    if (sec > 0 && eat("まん")) { words++; tail = false; total += sec * 10000; sec = section(); if (sec < 0) return std::to_string(total); }
+    std::string r = std::to_string(total + sec);
+    const size_t at = p; const int w = words;
+    if (!tail && eat("てん")) {
+      std::string f; while (f.size() < 4) { const int d = digit(); if (d < 0) break; f += char('0' + d); }
+      if (f.empty() || tail) { p = at; words = w; tail = false; } else r += "." + f;
+    }
+    return r;
+  }
+};
+}  // namespace
+
+/// 数の読みなら「23」「二十三」、単位が続くなら「38度」「三十八度」を候補にする。
+/// stage 0: 数以外に読みようのない長い数（変換結果より前） 1: 変換結果のすぐ後 2: 助詞などと紛れる短い数（同音語の後）
+int Engine::addNumbers(const std::u32string &t, int consumed, int stage) {
+  static const std::unordered_map<std::string, const char *> units = {
+    {"ど", "度"}, {"さい", "歳"}, {"さいじ", "歳児"}, {"だい", "代"}, {"ねん", "年"}, {"ねんかん", "年間"}, {"ねんまえ", "年前"}, {"がつ", "月"}, {"かげつ", "か月"}, {"かげつまえ", "か月前"}, {"にち", "日"}, {"にちかん", "日間"}, {"にちまえ", "日前"}, {"にちめ", "日目"},
+    {"しゅう", "週"}, {"しゅうかん", "週間"}, {"しゅうかんまえ", "週間前"}, {"しゅうめ", "週目"}, {"じ", "時"}, {"じかん", "時間"}, {"じかんごと", "時間ごと"}, {"ふん", "分"}, {"ぷん", "分"}, {"ふんかん", "分間"}, {"ぷんかん", "分間"}, {"びょう", "秒"}, {"びょうかん", "秒間"},
+    {"かい", "回"}, {"かいめ", "回目"}, {"まい", "枚"}, {"にん", "人"}, {"めい", "名"}, {"じょう", "錠"}, {"ほん", "本"}, {"ぼん", "本"}, {"ぽん", "本"}, {"ばん", "番"}, {"ごう", "号"}, {"れい", "例"}, {"けん", "件"}, {"こ", "個"}, {"かしょ", "か所"}, {"たんい", "単位"}, {"ばい", "倍"}, {"わり", "割"}, {"てん", "点"}, {"えん", "円"}, {"ごうしつ", "号室"},
+    {"ぱーせんと", "%"}, {"みりぐらむ", "mg"}, {"まいくろぐらむ", "μg"}, {"ぐらむ", "g"}, {"きろぐらむ", "kg"}, {"みりりっとる", "mL"}, {"りっとる", "L"}, {"せんち", "cm"}, {"せんちめーとる", "cm"}, {"みりめーとる", "mm"}, {"めーとる", "m"}};
+  const std::string u = toU8(t);
+  static const char *skip[] = {"し", "よ", "く", "せん"};  // 1語だけでは数とみなさない
+  for (const char *k : skip) if (u == k) return 0;
+  NumberReader r{u}; const std::string n = r.read(); if (n.empty()) return 0;
+  const char *unit = "";
+  if (r.p < u.size()) { auto it = units.find(u.substr(r.p)); if (it == units.end()) return 0; unit = it->second; }
+  else if (r.tail) return 0;
+  if (stage != (r.words >= 3 ? 0 : t.size() == 1 ? 2 : 1)) return 0;
+  addCandidate({n + unit, consumed, 0, "", {}});
+  if (n.find('.') == std::string::npos && n != "0" && static_cast<unsigned char>(unit[0]) >= 0x80 && std::string_view(unit) != "μg") addCandidate({kanjiNumber(n) + unit, consumed, 0, "", {}});
+  else if (!*unit && n.find('.') == std::string::npos && n != "0") addCandidate({kanjiNumber(n), consumed, 0, "", {}});
+  return 1;
+}
+
 void Engine::addSpecials(const std::u32string &t, int consumed) {
   auto add = [&](const std::string &s, const char *note = "") { addCandidate({s, consumed, 0, note, {}}); };
   const std::string u = toU8(t);
@@ -475,7 +541,9 @@ void Engine::buildJapanese() {
   bool latin = false;
   { const std::u32string full = text(); for (size_t i = 0; i + 1 < full.size(); i++) latin |= full[i] < 0x80; }
   if (!raw.empty() && latin) addAbbreviations(raw, static_cast<int>(units_.size()), 3);
+  if (mode_ != MK_ENGLISH) addNumbers(t, consumed, 0);
   addConv(0);
+  if (mode_ != MK_ENGLISH) addNumbers(t, consumed, 1);
   if (!raw.empty() && !latin) addAbbreviations(raw, static_cast<int>(units_.size()), 3);
   addAbbreviations(key, consumed, 6);
   if (all && optPredict_) addHistoryPredictions(key, consumed, t.size() <= 1 ? 6 : 3);
@@ -514,6 +582,7 @@ void Engine::buildJapanese() {
     for (size_t i = 1; i < 4; i++) addConv(i);
     if (all && optPredict_ && t.size() >= 2) addDictionaryPredictions(key, consumed);
   }
+  if (mode_ != MK_ENGLISH) addNumbers(t, consumed, 2);
   addSpecials(t, consumed);
   for (size_t i = 0; i < fuzzy.size(); i++) addFuzzy(i);
   for (size_t i = 4; i < conv.size(); i++) addConv(i);

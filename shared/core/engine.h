@@ -63,6 +63,7 @@ class Engine {
   void addExactEntries(const std::string &key, int consumed, int limit, uint8_t flags, bool symbols);
   void addAbbreviations(const std::string &key, int consumed, int limit);
   void addSpecials(const std::u32string &t, int consumed);
+  int addNumbers(const std::u32string &t, int consumed, int stage);
   void addPartials(const std::u32string &t, const std::string &key, const Conversion &best);
   void addKanaForms(const std::u32string &t, int consumed);
   std::vector<std::vector<Piece>> groups(const std::vector<Piece> &p) const;

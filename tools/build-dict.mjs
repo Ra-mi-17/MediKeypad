@@ -80,7 +80,11 @@ const encode = r => { const o = []; for (const c of r) { const b = enc.get(c); i
 const F = { NORMAL: 0, MED: 1, SYMBOL: 2, KANJI: 3 };
 const dict = new Map(); // key -> Map(surface -> [lid, rid, cost, flag])
 let dropped = 0;
+// 変体仮名・私用領域・ごく新しい漢字は、多くの端末に字形がなく「?」になるため入れない
+const NO_GLYPH = /[\u{1AFF0}-\u{1B16F}\u{E000}-\u{F8FF}\u{2A700}-\u{2EBEF}\u{30000}-\u{3FFFF}\u{F0000}-\u{10FFFF}]/u;
+const noGlyph = new Map();
 function add(reading, surface, lid, rid, cost, flag) {
+  if (NO_GLYPH.test(surface)) { const c = surface.match(NO_GLYPH)[0].codePointAt(0) >> 12; noGlyph.set(c, (noGlyph.get(c) ?? 0) + 1); dropped++; return; }
   const key = encode(reading);
   if (!key || !surface || Buffer.byteLength(surface) > 240) { dropped++; return; }
   let m = dict.get(key); if (!m) dict.set(key, m = new Map());
@@ -262,3 +266,4 @@ for (const l of read('emoji-test.txt').split('\n')) {
 }
 const JA = { 'Smileys & Emotion': '顔', 'People & Body': '人', 'Animals & Nature': '自然', 'Food & Drink': '食べ物', 'Travel & Places': '旅行', Activities: '活動', Objects: '物', Symbols: '記号', Flags: '旗' };
 fs.writeFileSync(path.join(ROOT, 'shared', 'data', 'emoji.json'), JSON.stringify(cats.map(c => ({ name: JA[c.name], icon: c.items[0], items: c.items }))));
+console.log('字形なしで除外', Object.fromEntries([...noGlyph].map(([k, v]) => [k.toString(16) + '000', v])));
