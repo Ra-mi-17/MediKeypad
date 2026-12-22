@@ -70,7 +70,8 @@ final class KeyboardTests: XCTestCase {
         sinkin(); tap(app, "space"); let word = value(app); tap(app, "、。?!"); XCTAssertEqual(value(app), word + "、")            // 変換中に句読点
         sinkin(); tap(app, "space", "あ"); XCTAssertEqual(value(app), word + "、" + word + "あ"); tap(app, "enter")               // 変換中に次の文字
         tap(app, "あ", "enter", "undo"); XCTAssertEqual(value(app), word + "、" + word + "ああ"); tap(app, "enter")              // 取り消して入れ直す
-        sinkin(); app.descendants(matching: .any)["mk-item-心"].firstMatch.tap(); XCTAssertEqual(value(app), word + "、" + word + "ああ心きん")   // 一部だけ確定
+        sinkin(); flick(app, "か", 0, 60); flick(app, "あ", 0, -60); flick(app, "さ", 0, 60); flick(app, "か", 0, -60)
+        app.descendants(matching: .any)["mk-item-心"].firstMatch.tap(); XCTAssertEqual(value(app), word + "、" + word + "ああ心きんこうそく")   // 一部だけ確定
         shot("order")
     }
     func test2Romaji() {
