@@ -35,8 +35,8 @@ final class KeyboardTests: XCTestCase {
         }
         shot("settings"); app.activate()
     }
-    private func focus(_ app: XCUIApplication, key: String) {
-        let f = app.descendants(matching: .any)["trial"].firstMatch
+    private func focus(_ app: XCUIApplication, key: String, _ field: XCUIElement? = nil) {
+        let f = field ?? app.descendants(matching: .any)["trial"].firstMatch
         XCTAssertTrue(f.waitForExistence(timeout: 10)); f.tap()
         let k = app.descendants(matching: .any)[key].firstMatch
         for _ in 0..<5 {
@@ -63,15 +63,31 @@ final class KeyboardTests: XCTestCase {
         // 英語
         tap(app, "mode"); tap(app, "f", "e", "v", "e", "r"); shot("english"); tap(app, "space"); XCTAssertTrue(value(app).hasSuffix("心筋梗fever "), value(app))
     }
+    /// iPadなど🌐を出す機種では「↶」キーが🌐になるので、メニューの「取り消し」を使う
+    private func undo(_ app: XCUIApplication) {
+        let m = app.descendants(matching: .any)["mk-item-取り消し"].firstMatch
+        if !m.exists { app.descendants(matching: .any)["mk-item-☰"].firstMatch.tap(); sleep(1) }
+        if m.exists { m.tap() } else { tap(app, "undo") }
+    }
+    /// Webページの入力欄（電子カルテなど）
+    func test1Web() {
+        enableKeyboard(launch())
+        let app = launch("-mkWeb"), f = app.webViews.textViews.firstMatch; focus(app, key: "mk-あ", f)
+        func text() -> String { sleep(1); return f.value as? String ?? "" }
+        tap(app, "あ", "space"); var want = text(); XCTAssertFalse(want.isEmpty); tap(app, "か"); want += "か"; XCTAssertEqual(text(), want); shot("web")
+        tap(app, "enter"); XCTAssertEqual(text(), want); tap(app, "backspace"); want.removeLast(); XCTAssertEqual(text(), want)
+        tap(app, "mode", "a", "space"); XCTAssertEqual(text().replacingOccurrences(of: "\u{a0}", with: " ").lowercased(), want + "a ")
+    }
     /// 確定と次の操作が続けて起こる場面で、文字の順番が保たれるか
     func test1Order() {
         let app = launch(); enableKeyboard(app); focus(app, key: "mk-あ")
-        func sinkin() { flick(app, "さ", -60, 0); flick(app, "わ", 0, -60); flick(app, "か", -60, 0); flick(app, "わ", 0, -60) }
-        sinkin(); tap(app, "space"); let word = value(app); tap(app, "、。?!"); XCTAssertEqual(value(app), word + "、")            // 変換中に句読点
-        sinkin(); tap(app, "space", "あ"); XCTAssertEqual(value(app), word + "、" + word + "あ"); tap(app, "enter")               // 変換中に次の文字
-        tap(app, "あ", "enter", "undo"); XCTAssertEqual(value(app), word + "、" + word + "ああ"); tap(app, "enter")              // 取り消して入れ直す
-        sinkin(); flick(app, "か", 0, 60); flick(app, "あ", 0, -60); flick(app, "さ", 0, 60); flick(app, "か", 0, -60)
-        app.descendants(matching: .any)["mk-item-心"].firstMatch.tap(); XCTAssertEqual(value(app), word + "、" + word + "ああ心きんこうそく")   // 一部だけ確定
+        tap(app, "あ", "space"); var want = value(app); tap(app, "、。?!"); want += "、"; XCTAssertEqual(value(app), want)         // 変換中に句読点
+        tap(app, "か", "space"); want = value(app); tap(app, "さ"); want += "さ"; XCTAssertEqual(value(app), want); shot("order_next")   // 変換中に次の文字
+        tap(app, "enter"); XCTAssertEqual(value(app), want)
+        tap(app, "た", "enter"); undo(app); want += "た"; XCTAssertEqual(value(app), want); tap(app, "enter"); XCTAssertEqual(value(app), want)   // 取り消して入れ直す
+        flick(app, "さ", -60, 0); flick(app, "わ", 0, -60); flick(app, "か", -60, 0); flick(app, "わ", 0, -60); flick(app, "か", 0, 60); flick(app, "あ", 0, -60); flick(app, "さ", 0, 60); flick(app, "か", 0, -60)
+        app.descendants(matching: .any)["mk-item-心"].firstMatch.tap(); want += "心きんこうそく"; XCTAssertEqual(value(app), want)          // 一部だけ確定
+        tap(app, "enter"); XCTAssertEqual(value(app), want)
         shot("order")
     }
     func test2Romaji() {

@@ -14,7 +14,7 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
     private var menuOpen = false
     private var marked = false           // 入力欄に未確定文字列を出しているか
     private var shown = "", contextAtStart = ""
-    private var settling = false         // 確定が入力欄に反映されるのを待っている
+    private var settling = false         // unmarkText が入力欄に反映されるのを待っている
     private var edits: [(settle: Bool, run: () -> Void)] = []
     private var stamps: [Date] = []
     private var lastEdit = Date.distantPast, lastSpace = Date.distantPast, shiftAt = Date.distantPast
@@ -110,7 +110,7 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
     private func item(_ c: Candidate) -> Item { Item(text: c.text.replacingOccurrences(of: "\n", with: " "), note: c.note, marked: c.medical) }
 
     /// 入力欄への操作を順番に行う。
-    /// 確定と次の操作を同時に送ると、次の文字が確定した語の前に入ることがあるため、確定のあとは少し待つ
+    /// unmarkText と次の操作を同時に送ると順番が入れ替わることがあるため、unmarkText のあとは少し待つ
     private func edit(settle: Bool = false, _ run: @escaping () -> Void) {
         lastEdit = Date()
         if settling { edits.append((settle, run)); return }
@@ -138,10 +138,10 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
         refresh()
     }
     private func commit(_ s: String) {
-        if marked {
-            marked = false
-            edit(settle: true) { [unowned self] in proxy.setMarkedText(s, selectedRange: NSRange(location: (s as NSString).length, length: 0)); proxy.unmarkText() }
-        } else { edit { [unowned self] in proxy.insertText(s) } }
+        // 未確定文字列があれば、insertText がそれを置き換えて確定する。
+        // （setMarkedText + unmarkText で確定すると、続けて打った未確定文字が画面に出ないことがある）
+        marked = false
+        edit { [unowned self] in proxy.insertText(s) }
     }
     private func finishComposing() { if marked { marked = false; edit(settle: true) { [unowned self] in proxy.unmarkText() } }; engine?.clear(); selected = -1 }
 

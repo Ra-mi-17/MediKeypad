@@ -1,4 +1,13 @@
 import SwiftUI
+#if DEBUG
+import WebKit
+
+/// 自動テスト用: Webページの入力欄
+struct WebField: UIViewRepresentable {
+    func makeUIView(context: Context) -> WKWebView { let v = WKWebView(); v.loadHTMLString("<meta name=viewport content='width=device-width'><textarea aria-label=web rows=4 style='width:90%;font-size:24px'></textarea>", baseURL: nil); return v }
+    func updateUIView(_ v: WKWebView, context: Context) {}
+}
+#endif
 
 /// 設定の変更を保存し、画面に反映する
 final class Model: ObservableObject {
@@ -31,7 +40,15 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-mkWeb") { WebField() } else { list }
+            #else
+            list
+            #endif
+        }
+    }
+    private var list: some View {
+        List {
                 if !enabled {
                     Section("はじめに") {
                         Text("1. 下のボタンで設定を開き、「キーボード」をタップ\n2. 「MediKeypad」をオン\n3. AI・振動・コピー履歴を使うときは「フルアクセスを許可」もオン\n4. 文字を打つ画面で🌐を長押しし、MediKeypadを選択\n\n「キーボード」が見当たらないときは、設定の「一般 → キーボード → キーボード → 新しいキーボードを追加」から選べます。")
@@ -51,7 +68,6 @@ struct HomeView: View {
             }
             .navigationTitle("MediKeypad")
             .onChange(of: phase) { _ in enabled = Self.isEnabled() }
-        }
     }
     private func link<V: View>(_ t: String, _ sub: String, @ViewBuilder _ v: @escaping () -> V) -> some View {
         NavigationLink { v().navigationTitle(t).navigationBarTitleDisplayMode(.inline) } label: { VStack(alignment: .leading, spacing: 2) { Text(t); Text(sub).font(.caption).foregroundStyle(.secondary) } }

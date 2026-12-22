@@ -40,22 +40,23 @@ jobs:
       - uses: actions/upload-artifact@v5
         with: { name: ios-ipa, path: out/MediKeypad.ipa }
   ios-test:
-    name: iOS（${{ matrix.name }}で操作試験）
-    runs-on: ${{ matrix.os }}   # OSの版を変えて試験する（Macの枠が片方埋まっていても進む）
-    strategy:
-      fail-fast: false
-      matrix:
-        include: [{ name: iPhone, match: "iPhone 1[67]", os: macos-26 }, { name: iPad, match: "iPad Pro 11", os: macos-15 }]
+    name: iOS（iPhone・iPadで操作試験）
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v5
       - run: gunzip -k shared/dict/medikeypad.dic.gz && brew install xcodegen && cd ios && xcodegen
+      - run: xcodebuild build-for-testing -quiet -project ios/MediKeypad.xcodeproj -scheme MediKeypad -destination "generic/platform=iOS Simulator" -derivedDataPath out/dd CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
       - name: シミュレーターで試験
         run: |
-          mkdir -p "$PWD/shots"
-          ID=$(xcrun simctl list devices available | grep -E "${{ matrix.match }}" | head -1 | grep -oE '[0-9A-F-]{36}')
-          xcrun simctl boot "$ID"
-          TEST_RUNNER_SHOT_DIR="$PWD/shots" xcodebuild test -project ios/MediKeypad.xcodeproj -scheme MediKeypad -destination "id=$ID" -derivedDataPath out/dd CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- 2>&1 | tee test.log | grep -E "error:|warning: .*swift|Test Case|\*\*|XCTAssert" || true
-          grep -q "\*\* TEST SUCCEEDED \*\*" test.log
+          run() {
+            mkdir -p "$PWD/shots/$1"
+            ID=$(xcrun simctl list devices available | grep -E "$2" | head -1 | grep -oE '[0-9A-F-]{36}')
+            xcrun simctl boot "$ID"
+            TEST_RUNNER_SHOT_DIR="$PWD/shots/$1" xcodebuild test-without-building -project ios/MediKeypad.xcodeproj -scheme MediKeypad -destination "id=$ID" -derivedDataPath out/dd 2>&1 | tee "shots/$1/test.log" | grep -E "error:|Test Case|\*\*" || true
+            xcrun simctl shutdown "$ID"
+            grep -q "\*\* TEST EXECUTE SUCCEEDED \*\*" "shots/$1/test.log"
+          }
+          ok=0; run iPhone "iPhone 1[67]" || ok=1; run iPad "iPad Pro 11" || ok=1; exit $ok
       - uses: actions/upload-artifact@v5
         if: always()
-        with: { name: "ios-shots-${{ matrix.name }}", path: "shots\ntest.log" }
+        with: { name: ios-shots, path: shots }
