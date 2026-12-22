@@ -31,10 +31,16 @@ struct WordsView: View {
     @EnvironmentObject var m: Model
     private struct Found: Identifiable { let id = UUID(); let word: [String]; var on = true }
     @State private var words = Store.words()
-    @State private var reading = "", surface = "", topic = "", message = "", busy = ""
+    @State private var reading = ""
+    @State private var surface = ""
+    @State private var topic = ""
+    @State private var message = ""
+    @State private var busy = ""
     @State private var found: [Found] = []
     @State private var addon = FileManager.default.fileExists(atPath: Store.addonURL.path)
-    @State private var importing = false, confirm = false, review = false
+    @State private var importing = false
+    @State private var confirm = false
+    @State private var review = false
     private func save(_ w: [[String]]) { Store.save(words: w); words = Store.words() }
     private var exportText: String { words.map { $0.joined(separator: "\t") }.joined(separator: "\n") }
 
@@ -109,7 +115,8 @@ struct EditPair: View {
 
 struct AiView: View {
     @EnvironmentObject var m: Model
-    @State private var key = "", has = !Store.apiKey.isEmpty
+    @State private var key = ""
+    @State private var has = !Store.apiKey.isEmpty
     var body: some View {
         List {
             Section {
