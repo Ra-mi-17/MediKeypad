@@ -61,7 +61,17 @@ final class KeyboardTests: XCTestCase {
         tap(app, "space"); shot("flick_convert"); tap(app, "enter"); XCTAssertEqual(value(app), "心筋梗塞")
         tap(app, "backspace"); XCTAssertEqual(value(app), "心筋梗")
         // 英語
-        tap(app, "mode"); tap(app, "f", "e", "v", "e", "r"); shot("english"); tap(app, "space"); XCTAssertTrue(value(app).hasSuffix("fever "), value(app))
+        tap(app, "mode"); tap(app, "f", "e", "v", "e", "r"); shot("english"); tap(app, "space"); XCTAssertTrue(value(app).hasSuffix("心筋梗fever "), value(app))
+    }
+    /// 確定と次の操作が続けて起こる場面で、文字の順番が保たれるか
+    func test1Order() {
+        let app = launch(); enableKeyboard(app); focus(app, key: "mk-あ")
+        func sinkin() { flick(app, "さ", -60, 0); flick(app, "わ", 0, -60); flick(app, "か", -60, 0); flick(app, "わ", 0, -60) }
+        sinkin(); tap(app, "space"); let word = value(app); tap(app, "、。?!"); XCTAssertEqual(value(app), word + "、")            // 変換中に句読点
+        sinkin(); tap(app, "space", "あ"); XCTAssertEqual(value(app), word + "、" + word + "あ"); tap(app, "enter")               // 変換中に次の文字
+        tap(app, "あ", "enter", "undo"); XCTAssertEqual(value(app), word + "、" + word + "ああ"); tap(app, "enter")              // 取り消して入れ直す
+        sinkin(); app.descendants(matching: .any)["mk-item-心"].firstMatch.tap(); XCTAssertEqual(value(app), word + "、" + word + "ああ心きん")   // 一部だけ確定
+        shot("order")
     }
     func test2Romaji() {
         let app = launch("-mkLayout", "qwerty"); enableKeyboard(app); focus(app, key: "mk-q")

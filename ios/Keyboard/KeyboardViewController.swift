@@ -14,6 +14,8 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
     private var menuOpen = false
     private var marked = false           // 入力欄に未確定文字列を出しているか
     private var shown = "", contextAtStart = ""
+    private var settling = false         // 確定が入力欄に反映されるのを待っている
+    private var edits: [(settle: Bool, run: () -> Void)] = []
     private var stamps: [Date] = []
     private var lastEdit = Date.distantPast, lastSpace = Date.distantPast, shiftAt = Date.distantPast
     private var lastTap: (key: Key, at: Date)?, tapIndex = 0
@@ -39,7 +41,7 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
         // 画面の端のキーで、OSのジェスチャー判定待ちによる遅れが出ないようにする
         view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false }
     }
-    override func viewWillDisappear(_ animated: Bool) { super.viewWillDisappear(animated); task?.cancel(); finishComposing(); root.keys.cancelAll(); engine?.save() }
+    override func viewWillDisappear(_ animated: Bool) { super.viewWillDisappear(animated); task?.cancel(); finishComposing(); drain(); root.keys.cancelAll(); engine?.save() }
     override func viewWillLayoutSubviews() { super.viewWillLayoutSubviews(); updateSize() }
     override func didReceiveMemoryWarning() { super.didReceiveMemoryWarning(); engine?.save() }
 
@@ -107,6 +109,20 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
     }
     private func item(_ c: Candidate) -> Item { Item(text: c.text.replacingOccurrences(of: "\n", with: " "), note: c.note, marked: c.medical) }
 
+    /// 入力欄への操作を順番に行う。
+    /// 確定と次の操作を同時に送ると、次の文字が確定した語の前に入ることがあるため、確定のあとは少し待つ
+    private func edit(settle: Bool = false, _ run: @escaping () -> Void) {
+        lastEdit = Date()
+        if settling { edits.append((settle, run)); return }
+        run()
+        if settle { settling = true; DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.settled() } }
+    }
+    private func settled() {
+        settling = false
+        while !settling, !edits.isEmpty { let e = edits.removeFirst(); edit(settle: e.settle, e.run) }
+    }
+    private func drain() { let l = edits; edits = []; l.forEach { $0.run() } }
+
     /// 未確定文字列を入力欄に反映する
     private func showComposing() {
         guard let e = engine else { return }
@@ -116,16 +132,18 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
         let raw = state.text as NSString
         shown = pick.map { $0.text + raw.substring(from: min($0.consumed, raw.length)) } ?? state.text
         let head = pick.map { ($0.text as NSString).length } ?? (state.range < raw.length ? state.range : 0), len = (shown as NSString).length
-        proxy.setMarkedText(shown, selectedRange: head > 0 && head < len ? NSRange(location: 0, length: head) : NSRange(location: len, length: 0))
-        marked = !shown.isEmpty
-        if !marked { proxy.unmarkText() }
+        let text = shown, range = head > 0 && head < len ? NSRange(location: 0, length: head) : NSRange(location: len, length: 0)
+        marked = !text.isEmpty
+        edit(settle: text.isEmpty) { [unowned self] in proxy.setMarkedText(text, selectedRange: range); if text.isEmpty { proxy.unmarkText() } }
         refresh()
     }
     private func commit(_ s: String) {
-        lastEdit = Date()
-        if marked { proxy.setMarkedText(s, selectedRange: NSRange(location: (s as NSString).length, length: 0)); proxy.unmarkText(); marked = false } else { proxy.insertText(s) }
+        if marked {
+            marked = false
+            edit(settle: true) { [unowned self] in proxy.setMarkedText(s, selectedRange: NSRange(location: (s as NSString).length, length: 0)); proxy.unmarkText() }
+        } else { edit { [unowned self] in proxy.insertText(s) } }
     }
-    private func finishComposing() { if marked { proxy.unmarkText(); marked = false }; engine?.clear(); selected = -1 }
+    private func finishComposing() { if marked { marked = false; edit(settle: true) { [unowned self] in proxy.unmarkText() } }; engine?.clear(); selected = -1 }
 
     private func pick(_ i: Int) {
         if menuOpen || state.candidates.isEmpty { menuOpen = false; Self.menu[i].act(self); refresh(); return }
@@ -143,10 +161,13 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
         if engine?.forget(i) == true { root.toast("「\(c.text)」を学習から削除しました"); refresh() } else { root.toast(c.medical ? "医学用語辞書の語です" : "標準辞書の語です") }
     }
     /// 選択中の候補、または未確定文字列を確定する
-    private func flush() {
-        guard let e = engine, composing else { return }
-        if selected >= 0 { choose(selected); if composing { commit(e.commitRaw()) } } else { commit(e.commitRaw()) }
-        selected = -1; refresh()
+    private func flush() { if composing { commit(take()); refresh() } }
+    /// 確定する文字列を取り出す（続く空白や記号と1回で入力するため、入力欄にはまだ送らない）
+    private func take() -> String {
+        guard let e = engine, composing else { return "" }
+        var s = selected >= 0 ? e.select(selected) : ""
+        if composing { s += e.commitRaw() }
+        selected = -1; return s
     }
 
     // ---- キー操作 ----
@@ -191,7 +212,7 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
         }
     }
     func cursorDrag(_ steps: Int) { flush(); moveCursor(steps) }
-    private func moveCursor(_ n: Int) { lastEdit = .distantPast; proxy.adjustTextPosition(byCharacterOffset: n) }
+    private func moveCursor(_ n: Int) { edit { [unowned self] in proxy.adjustTextPosition(byCharacterOffset: n) }; if !settling { lastEdit = .distantPast } }
 
     func key(_ k: Key, _ dir: Int, repeated: Bool) {
         menuOpen = false
@@ -221,31 +242,30 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
             tapIndex = 0; lastTap = (k, Date())
         } else { lastTap = nil }
         if shift > 0 && isLower(s) { s = s.uppercased(); if shift == 1 { shift = 0 } }
-        if selected >= 0 { flush() }
+        let head = selected >= 0 ? take() : ""   // 変換中に続きを打つと、選んだ候補で確定する
         guard !direct, engine != nil else { commit(s); refresh(); return }
         let single = s.unicodeScalars.count == 1, v = s.unicodeScalars.first!.value
         let letter = single && ((97...122).contains(v) || (65...90).contains(v))
         let compose = japanese ? single && (letter || (48...57).contains(v) || (0x3041...0x3096).contains(v) || s == "ー" || composing) : letter || (s == "'" && composing)
-        if compose { engine?.input(s); showComposing() } else { flush(); commit(s); engine?.resetContext(); refresh(); autoCapitalize() }
+        if compose { if !head.isEmpty { commit(head) }; engine?.input(s); showComposing() } else { commit(head + take() + s); engine?.resetContext(); refresh(); autoCapitalize() }
     }
 
     private func backspace() {
         if selected >= 0 { selected = -1; showComposing() } else if composing { engine?.backspace(); showComposing() }
-        else { lastEdit = Date(); engine?.resetContext(); proxy.deleteBackward(); refresh(); autoCapitalize() }
+        else { engine?.resetContext(); erase(1); refresh(); autoCapitalize() }
     }
     /// 削除キーの左フリック: 未確定文字、または行頭までをまとめて消す
     private func deleteLine() {
         if composing { engine?.clear(); selected = -1; showComposing(); return }
         let before = proxy.documentContextBeforeInput ?? "", line = before.split(separator: "\n", omittingEmptySubsequences: false).last.map(String.init) ?? ""
-        lastEdit = Date(); engine?.resetContext()
-        for _ in 0..<max(1, line.count) { proxy.deleteBackward() }
-        refresh()
+        engine?.resetContext(); erase(max(1, line.count)); refresh()
     }
+    private func erase(_ n: Int) { edit { [unowned self] in for _ in 0..<n { proxy.deleteBackward() } } }
     private func space() {
         if composing && japanese { if !state.candidates.isEmpty { selected = (selected + 1) % state.candidates.count; showComposing() }; return }
-        flush()
+        if composing { commit(take() + " "); lastSpace = Date(); engine?.resetContext(); refresh(); autoCapitalize(); return }
         let tail = Array((proxy.documentContextBeforeInput ?? "").suffix(2))
-        if !japanese, settings.doubleSpace, !direct, Date().timeIntervalSince(lastSpace) < 0.6, tail.count == 2, tail[0].isLetter || tail[0].isNumber, tail[1] == " " { proxy.deleteBackward(); commit(". "); lastSpace = .distantPast }
+        if !japanese, settings.doubleSpace, !direct, Date().timeIntervalSince(lastSpace) < 0.6, tail.count == 2, tail[0].isLetter || tail[0].isNumber, tail[1] == " " { erase(1); commit(". "); lastSpace = .distantPast }
         else { commit(japanese && !direct ? "　" : " "); lastSpace = Date() }
         engine?.resetContext(); refresh(); autoCapitalize()
     }
@@ -257,8 +277,8 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
         if selected >= 0 { selected = -1; showComposing(); return }
         let had = composing, text = e.undo()
         if text.isEmpty { return }
-        if had { proxy.setMarkedText("", selectedRange: NSRange(location: 0, length: 0)); proxy.unmarkText(); marked = false }
-        if (proxy.documentContextBeforeInput ?? "").hasSuffix(text) || had { for _ in text { proxy.deleteBackward() }; showComposing() } else { e.clear(); refresh() }
+        if had { marked = false; edit(settle: true) { [unowned self] in proxy.setMarkedText("", selectedRange: NSRange(location: 0, length: 0)); proxy.unmarkText() } }
+        if (proxy.documentContextBeforeInput ?? "").hasSuffix(text) || had { erase(text.count); showComposing() } else { e.clear(); refresh() }
     }
 
     private func autoCapitalize() {
@@ -289,7 +309,7 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
         let v = ItemsView(.flow, onPick: { [unowned self] in choose($0) }, onHold: { [unowned self] in hold($0) }); v.style(palette)
         root.show(panel: v, tag: "candidates"); root.setExpanded(true); v.set(state.candidates.map(item), selected: selected)
     }
-    private func insert(_ s: String) { flush(); commit(s); engine?.resetContext() }
+    private func insert(_ s: String) { commit(take() + s); engine?.resetContext() }
     private var back: Panel.Button { .init(label: "戻る") { [unowned self] in closePanel() } }
 
     private func openPalette(_ emoji: Bool) {
@@ -336,7 +356,7 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
         case .success(let text):
             root.show(panel: Panel(palette).title(name).body(text).bar(back,
                 .init(label: "コピー") { [unowned self] in UIPasteboard.general.string = text; closePanel() },
-                .init(label: "追記") { [unowned self] in if selection { proxy.adjustTextPosition(byCharacterOffset: 1) }; insert(text); closePanel() },
+                .init(label: "追記") { [unowned self] in if selection { moveCursor(1) }; insert(text); closePanel() },
                 .init(label: "置き換え", accent: true) { [unowned self] in replace(text, target, selection) }))
         case .failure(let e):
             root.show(panel: Panel(palette).title(name).body(e.localizedDescription).bar(back, .init(label: "やり直す", accent: true) { [unowned self] in runAi(i, target, selection) }))
@@ -347,7 +367,7 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
         else {
             let before = proxy.documentContextBeforeInput ?? ""
             guard let r = before.range(of: target, options: .backwards), before[r.upperBound...].allSatisfy(\.isWhitespace) else { root.toast("文章が変わったため置き換えできません"); return }
-            for _ in before[r.lowerBound...] { proxy.deleteBackward() }
+            erase(before[r.lowerBound...].count)
         }
         insert(text); closePanel(); refresh()
     }
