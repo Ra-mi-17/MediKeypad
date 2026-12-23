@@ -123,6 +123,25 @@ int main(int argc, char **argv) {
   CHECK(type(e, "(", MK_ENGLISH).c[0].s == "("); CHECK(type(e, "(", MK_ENGLISH).c[1].s == "()"); CHECK(type(e, "（").c[0].s == "（"); CHECK(type(e, "、").c[0].s == "、");
   CHECK(type(e, "1234", MK_ENGLISH).find("1,234") > 0); CHECK(type(e, "120mg/dL").c[0].s == "120mg/dL"); CHECK(type(e, "120mg/dL").find("120myasthenia gravis/dL") < 0);
   CHECK(type(e, "covid-19", MK_ENGLISH).find("COVID-19") > 0);
+  // 単位: カーソルの前の項目名と値の大きさで選ぶ。want が空なら、単位を付けた候補が出ないこと
+  { struct U { int mode; const char *before, *num, *want; };
+    const U us[] = {{MK_KANA, "体重", "60", "60kg"}, {MK_KANA, "体重は", "60.5", "60.5kg"}, {MK_KANA, "出生体重：", "2980", "2980g"}, {MK_KANA, "身長 ", "170", "170cm"}, {MK_KANA, "SpO₂ ", "98", "98%"}, {MK_ENGLISH, "SpO2 ", "98", "98%"}, {MK_ENGLISH, "HR ", "72", "72/min"}, {MK_KANA, "脈拍　", "72", "72/min"},
+      {MK_KANA, "血圧は", "120/80", "120/80mmHg"}, {MK_ENGLISH, "BP: ", "120/80", "120/80mmHg"}, {MK_KANA, "", "120/80", "120/80mmHg"}, {MK_KANA, "体温", "36.5", "36.5℃"}, {MK_KANA, "", "36.5", "36.5℃"}, {MK_KANA, "体温", "38", "38℃"}, {MK_KANA, "WBC ", "8600", "8600/μL"}, {MK_KANA, "WBC ", "8.6", "8.6×10³/μL"}, {MK_KANA, "血小板", "25.3", "25.3万/μL"},
+      {MK_KANA, "HbA1c ", "6.5", "6.5%"}, {MK_KANA, "ＣＲＰ　", "0.14", "0.14mg/dL"}, {MK_KANA, "K ", "4.2", "4.2mEq/L"}, {MK_KANA, "PaO2 ", "80", "80Torr"}, {MK_KANA, "血圧120/80、脈拍", "60", "60/min"}, {MK_KANA, "BMI ", "36.5", "36.5kg/m²"},
+      {MK_KANA, "", "12/25", ""}, {MK_KANA, "", "80/120", ""}, {MK_KANA, "", "60", ""}, {MK_KANA, "体重減少", "5", ""}, {MK_KANA, "静脈", "60", ""}, {MK_KANA, "インスリン", "4", ""}, {MK_KANA, "SpO2 ", "9", ""}, {MK_ENGLISH, "task ", "4", ""}, {MK_KANA, "体重60kg。", "5", ""}, {MK_KANA, "体重", "12/25", ""}};
+    const std::vector<std::string> marks = {"kg", "g", "cm", "%", "/min", "mmHg", "℃", "/μL", "mg/dL", "mEq/L", "Torr", "U/L"};
+    for (auto &u : us) { type(e, "", u.mode); mk_set_before(e, u.before); for (const char *p = u.num; *p; p++) mk_input(e, std::string(1, *p).c_str()); auto s = state(e); const std::string n = u.num;
+      if (*u.want) { if (s.c[0].s != n || s.c[1].s != u.want) { failures++; std::printf("NG 単位: %s%s 期待=%s 実際=%s\n", u.before, u.num, u.want, s.c[1].s.c_str()); } }
+      else for (auto &m : marks) if (s.find(n + m) >= 0) { failures++; std::printf("NG 単位: %s%s に %s が出る\n", u.before, u.num, (n + m).c_str()); } } }
+  // 確定した直後の予測、続けて打った場合、取り消し、反映の遅れ
+  mk_set_option(e, MK_OPT_LEARN, 0);
+  type(e, "たいじゅう"); mk_select(e, state(e).find("体重")); mk_input(e, "6"); mk_input(e, "0"); CHECK(state(e).c[1].s == "60kg"); mk_select(e, 0); CHECK(state(e).c[0].s == "kg");
+  mk_undo(e); CHECK(state(e).c[1].s == "60kg");
+  mk_set_before(e, "古い文章"); CHECK(state(e).c[1].s == "60kg");
+  { int p = type(e, "たいじゅう60").find("体重60kg"); CHECK(p >= 0 && p <= 3); } { int p = type(e, "けつあつ120/80").find("血圧120/80mmHg"); CHECK(p >= 0 && p <= 3); } { int p = type(e, "ねつ38.5").find("熱38.5℃"); CHECK(p >= 0 && p <= 3); }
+  type(e, ""); mk_set_before(e, "SpO2 "); mk_input(e, "9"); mk_input(e, "8"); mk_commit_raw(e); CHECK(state(e).c[0].s == "%");
+  type(e, "120"); mk_select(e, 0); CHECK(state(e).c[0].s == "mg");
+  type(e, ""); mk_input(e, "SpO2"); mk_commit_raw(e); CHECK(state(e).find("錠") < 0);
   mk_destroy(e);
   std::printf(failures ? "失敗 %d件\n" : "すべて成功\n", failures);
   return failures != 0;

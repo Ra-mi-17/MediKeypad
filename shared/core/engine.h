@@ -41,6 +41,7 @@ class Engine {
   const std::string &commitRaw();
   const std::string &undo();
   bool forget(int index);
+  void setBefore(std::string_view s);
   void resetContext();
   void clearHistory();
   bool save();
@@ -69,6 +70,7 @@ class Engine {
   void addPartials(const std::u32string &t, const std::string &key, const Conversion &best);
   void addKanaForms(const std::u32string &t, int consumed);
   std::vector<std::vector<Piece>> groups(const std::vector<Piece> &p) const;
+  void committed(const std::string &surf);
   void learn(const std::vector<Piece> &pieces);
   void learnWord(const std::string &key, const std::string &surf, uint16_t lid, uint16_t rid, bool wholeOnly, int64_t now);
   void learnNext(const std::string &key, const std::string &surf, uint16_t lid, uint16_t rid, int64_t now);
@@ -91,6 +93,8 @@ class Engine {
   uint16_t ctxRid_ = 0;
   std::string ctxSurf_;
   bool ctxNumber_ = false;
+  std::string before_;                  // カーソルの前の文章。単位を選ぶのに使う（保存はしない）
+  std::vector<std::string> nextUnits_;  // 確定した数値に続く単位
 
   std::vector<Unit> undoUnits_;
   std::string undoText_;

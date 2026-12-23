@@ -37,6 +37,7 @@ FN(jbyteArray, select)(JNIEnv *env, jobject, jlong h, jint i) { return bytes(env
 FN(jbyteArray, commitRaw)(JNIEnv *env, jobject, jlong h) { return bytes(env, mk_commit_raw(E(h))); }
 FN(jbyteArray, undo)(JNIEnv *env, jobject, jlong h) { return bytes(env, mk_undo(E(h))); }
 FN(jboolean, forget)(JNIEnv *, jobject, jlong h, jint i) { return mk_forget(E(h), i) != 0; }
+FN(void, setBefore)(JNIEnv *env, jobject, jlong h, jbyteArray s) { mk_set_before(E(h), str(env, s).c_str()); }
 FN(void, resetContext)(JNIEnv *, jobject, jlong h) { mk_reset_context(E(h)); }
 FN(void, clearHistory)(JNIEnv *, jobject, jlong h) { mk_clear_history(E(h)); }
 FN(jboolean, save)(JNIEnv *, jobject, jlong h) { return mk_save(E(h)) != 0; }

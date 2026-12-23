@@ -24,6 +24,7 @@ internal object Native {
     external fun commitRaw(h: Long): ByteArray
     external fun undo(h: Long): ByteArray
     external fun forget(h: Long, i: Int): Boolean
+    external fun setBefore(h: Long, s: ByteArray)
     external fun resetContext(h: Long)
     external fun clearHistory(h: Long)
     external fun save(h: Long): Boolean
@@ -59,6 +60,8 @@ class Engine private constructor(private var h: Long) {
     fun commitRaw() = String(Native.commitRaw(h))
     fun undo() = String(Native.undo(h))
     fun forget(i: Int) = Native.forget(h, i)
+    /** カーソルの前の文章。数字の打ち始めに渡すと、項目名（体重など）に合う単位が候補に出る */
+    fun setBefore(s: String) = Native.setBefore(h, s.toByteArray())
     fun resetContext() = Native.resetContext(h)
     fun clearHistory() = Native.clearHistory(h)
     fun save() = Native.save(h)

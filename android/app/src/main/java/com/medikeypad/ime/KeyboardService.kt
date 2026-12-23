@@ -288,6 +288,7 @@ class KeyboardService : InputMethodService(), KeysView.Host {
         val ic = currentInputConnection
         ic?.beginBatchEdit()
         if (engine.composing && !engine.continues(s)) commit(engine.commitRaw())
+        if (s[0] in '0'..'9' && !engine.composing) ic?.getTextBeforeCursor(40, 0)?.let { engine.setBefore(it.toString()) }   // 「体重」の後なら kg を出す
         engine.input(s); showComposing()
         ic?.endBatchEdit()
     }

@@ -36,6 +36,8 @@ final class Engine {
     func commitRaw() -> String { String(cString: mk_commit_raw(h)) }
     func undo() -> String { String(cString: mk_undo(h)) }
     func forget(_ i: Int) -> Bool { mk_forget(h, Int32(i)) != 0 }
+    /// カーソルの前の文章。数字の打ち始めに渡すと、項目名（体重など）に合う単位が候補に出る
+    func setBefore(_ s: String) { mk_set_before(h, s) }
     func resetContext() { mk_reset_context(h) }
     func clearHistory() { mk_clear_history(h) }
     func save() { mk_save(h) }

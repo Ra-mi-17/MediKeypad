@@ -10,6 +10,7 @@
 #include <sstream>
 
 #include "kana.h"
+#include "units.h"
 
 namespace mk {
 
@@ -17,10 +18,6 @@ namespace {
 constexpr size_t kMaxComposition = 80;
 constexpr size_t kMaxHistory = 8000, kMaxNext = 4000;
 
-bool isKana(char32_t c) { return (c >= 0x3041 && c <= 0x3096) || c == U'ー'; }
-bool isLower(char32_t c) { return c >= 'a' && c <= 'z'; }
-bool isAsciiAlpha(char32_t c) { return isLower(c) || (c >= 'A' && c <= 'Z'); }
-bool isDigit(char32_t c) { return c >= '0' && c <= '9'; }
 std::string lowerAscii(std::string s) { for (char &c : s) if (c >= 'A' && c <= 'Z') c += 32; return s; }
 int64_t nowSec() { return static_cast<int64_t>(std::time(nullptr)); }
 
@@ -172,7 +169,24 @@ void Engine::moveRange(int delta) {
 
 void Engine::clear() { units_.clear(); range_ = -1; dirty_ = true; }
 
-void Engine::resetContext() { ctxSurf_.clear(); ctxRid_ = 0; ctxNumber_ = false; undoText_.clear(); undoUnits_.clear(); dirty_ = true; }
+/// 入力欄への反映が遅れて、確定したばかりの文字がまだ入っていないことがある。そのときは手元の記録を使う
+void Engine::setBefore(std::string_view s) {
+  if (s.size() < before_.size() || s.substr(s.size() - before_.size()) != before_) return;
+  before_ = s; dirty_ = true;
+}
+
+/// 確定した文字を記録し、数値で終わるなら続く単位を決める
+void Engine::committed(const std::string &surf) {
+  size_t p = surf.size();
+  while (p > 0 && (isDigit(static_cast<unsigned char>(surf[p - 1])) || surf[p - 1] == '.' || surf[p - 1] == '/' || surf[p - 1] == ',')) p--;
+  ctxNumber_ = p < surf.size() && isDigit(static_cast<unsigned char>(surf.back())) && !(p > 0 && isAsciiAlpha(static_cast<unsigned char>(surf[p - 1])));   // SpO2 や B12 は数値ではない
+  nextUnits_.clear();
+  if (ctxNumber_) nextUnits_ = unitsFor(before_ + surf.substr(0, p), surf.substr(p)).units;
+  before_ += surf;
+  if (before_.size() > 240) { size_t k = before_.size() - 160; while (k < before_.size() && (before_[k] & 0xc0) == 0x80) k++; before_.erase(0, k); }
+}
+
+void Engine::resetContext() { ctxSurf_.clear(); ctxRid_ = 0; ctxNumber_ = false; before_.clear(); nextUnits_.clear(); undoText_.clear(); undoUnits_.clear(); dirty_ = true; }
 
 std::u32string Engine::convertible(size_t *len) const {
   std::u32string t = text();
@@ -466,6 +480,8 @@ void Engine::addSpecials(const std::u32string &t, int consumed) {
     if (c == U'×') a += '*'; else if (c == U'÷') a += '/'; else if (c == U'ー') a += '-';
     else if (c < 0x80) a += static_cast<char>(c); else return;
   }
+  const ItemUnits known = unitsFor(before_, a);   // 直前が「体重」なら kg
+  for (auto &x : known.units) add(a + x);
   const bool digits = a.find_first_not_of("0123456789") == std::string::npos;
   if (digits) {
     if (a.size() > 3) add(withCommas(a));
@@ -478,10 +494,10 @@ void Engine::addSpecials(const std::u32string &t, int consumed) {
     if (a.size() == 8) { int mo = std::atoi(a.substr(4, 2).c_str()), da = std::atoi(a.substr(6).c_str()); if (mo >= 1 && mo <= 12 && da >= 1 && da <= 31) add(a.substr(0, 4) + "/" + a.substr(4, 2) + "/" + a.substr(6), "日付"); }
     return;
   }
-  // 体温・血圧
-  const size_t dot = a.find('.'), sl = a.find('/');
-  if (a.size() == 4 && dot == 2 && (a[0] == '3' || a[0] == '4') && a.find_first_not_of("0123456789.") == std::string::npos) { add(a + "℃"); add("体温" + a + "℃"); }
-  if (sl != std::string::npos && sl >= 2 && sl <= 3 && a.size() - sl - 1 >= 2 && a.size() - sl - 1 <= 3 && a.find_first_not_of("0123456789/") == std::string::npos && a.find('/', sl + 1) == std::string::npos) {
+  // 項目名がなくても、形から体温・血圧とみられるもの
+  const size_t dot = a.find('.');
+  if (!known.item && a.size() == 4 && dot == 2 && (a[0] == '3' || a[0] == '4') && a.find_first_not_of("0123456789.") == std::string::npos) { add(a + "℃"); add("体温" + a + "℃"); }
+  if (!known.item && bloodPressure(a)) {
     add(a + "mmHg"); add("血圧" + a + "mmHg"); add("BP " + a);
   }
   if (!a.empty() && a.back() == '=') {
@@ -584,6 +600,13 @@ void Engine::buildJapanese() {
   if (!raw.empty() && latin) addAbbreviations(raw, static_cast<int>(units_.size()), 3);
   if (mode_ != MK_ENGLISH) addNumbers(t, consumed, 0);
   addConv(0);
+  // 項目名と数値を続けて打ったとき（たいじゅう60 → 体重60kg）
+  if (whole && !conv.empty()) {
+    size_t p = t.size(); while (p > 0 && (isDigit(t[p - 1]) || t[p - 1] == '.' || t[p - 1] == '/')) p--;
+    const std::string num = toU8(t.substr(p)), s = conv[0].surface();
+    if (p > 0 && !num.empty() && s.size() > num.size() && s.compare(s.size() - num.size(), num.size(), num) == 0)
+      for (auto &x : unitsFor(s.substr(0, s.size() - num.size()), num).units) addCandidate({s + x, consumed, 0, "", {}});
+  }
   if (mode_ != MK_ENGLISH) addNumbers(t, consumed, 1);
   if (!raw.empty() && !latin) addAbbreviations(raw, static_cast<int>(units_.size()), 3);
   addAbbreviations(key, consumed, 6);
@@ -705,6 +728,7 @@ void Engine::buildEnglish() {
 
 void Engine::buildNextWords() {
   if (!optPredict_ || ctxSurf_.empty()) return;
+  for (auto &u : nextUnits_) addCandidate({u, 0, MK_F_PREDICTION, "", {}});
   auto it = next_.find(ctxSurf_);
   if (it != next_.end()) {
     auto v = it->second;
@@ -757,7 +781,7 @@ const std::string &Engine::select(int index) {
   if (!c.pieces.empty()) learn(c.pieces);
   else { ctxSurf_ = c.surf; ctxRid_ = dict_->posNoun(); }
   if (symbols) { ctxSurf_.clear(); ctxRid_ = 0; }   // 記号の後は、次の語の予測につなげない
-  ctxNumber_ = !c.surf.empty() && isDigit(static_cast<unsigned char>(c.surf.back()));
+  committed(c.surf);
   return out_;
 }
 
@@ -772,7 +796,7 @@ const std::string &Engine::commitRaw() {
   const bool word = key.size() >= 2 && key.size() <= 40 && (isKana(t[0]) || isAsciiAlpha(t[0]));
   if (word && optLearn_) { learnWord(key, out_, dict_->posNoun(), dict_->posNoun(), true, nowSec()); unsaved_++; }
   ctxSurf_ = symbolsOnly(t) ? "" : out_; ctxRid_ = 0;
-  ctxNumber_ = isDigit(t.back());
+  committed(out_);
   return out_;
 }
 
@@ -780,6 +804,8 @@ const std::string &Engine::undo() {
   out_ = undoText_;
   if (undoText_.empty()) return out_;
   units_ = undoUnits_;
+  if (before_.size() >= out_.size() && before_.compare(before_.size() - out_.size(), out_.size(), out_) == 0) before_.resize(before_.size() - out_.size());
+  ctxNumber_ = false; nextUnits_.clear();
   undoText_.clear(); undoUnits_.clear();
   ctxSurf_.clear(); ctxRid_ = 0; range_ = -1; dirty_ = true;
   return out_;
@@ -945,6 +971,7 @@ const char *mk_select(mk_engine *m, int i) { return m->e.select(i).c_str(); }
 const char *mk_commit_raw(mk_engine *m) { return m->e.commitRaw().c_str(); }
 const char *mk_undo(mk_engine *m) { return m->e.undo().c_str(); }
 int mk_forget(mk_engine *m, int i) { return m->e.forget(i); }
+void mk_set_before(mk_engine *m, const char *s) { m->e.setBefore(s); }
 void mk_reset_context(mk_engine *m) { m->e.resetContext(); }
 void mk_clear_history(mk_engine *m) { m->e.clearHistory(); }
 int mk_save(mk_engine *m) { return m->e.save(); }

@@ -44,6 +44,7 @@ const char *mk_select(mk_engine *, int index);  // 候補を確定し、確定�
 const char *mk_commit_raw(mk_engine *);         // 未確定文字列をそのまま確定
 const char *mk_undo(mk_engine *);               // 直前の確定を取り消す。削除すべき文字列を返す(なければ空)
 int mk_forget(mk_engine *, int index);          // 学習から削除
+void mk_set_before(mk_engine *, const char *utf8); // カーソルの前の文章（40文字ほど）。数字の打ち始めに渡すと、項目名に合う単位を候補に出す
 void mk_reset_context(mk_engine *);             // カーソル移動時など、前後関係を忘れる
 void mk_clear_history(mk_engine *);
 int mk_save(mk_engine *);

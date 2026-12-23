@@ -105,6 +105,13 @@ final class KeyboardTests: XCTestCase {
         flick(app, "q", 0, -60); flick(app, "w", 0, -60); sleep(1); shot("digit_en"); XCTAssertFalse(item("絵文字").exists)
         tap(app, "enter"); XCTAssertEqual(value(app).lowercased(), "「あ」、あok,12\n")   // 英語は、確定と改行を1回で行う
     }
+    /// 数字の前の項目名に合う単位が候補に出るか（英字と空白の後なので、入力欄から項目名を読み取れているかも分かる）
+    func test1Units() {
+        let app = launch(); enableKeyboard(app); focus(app, key: "mk-あ")
+        func item(_ s: String) -> XCUIElement { app.descendants(matching: .any)["mk-item-" + s].firstMatch }
+        tap(app, "mode"); tap(app, "h", "r", "space"); flick(app, "u", 0, -60); flick(app, "w", 0, -60); sleep(1); shot("unit_hr")
+        XCTAssertTrue(item("72/min").exists); item("72/min").tap(); XCTAssertEqual(value(app).lowercased(), "hr 72/min")
+    }
     func test2Romaji() {
         let app = launch("-mkLayout", "qwerty"); enableKeyboard(app); focus(app, key: "mk-q")
         for c in "kouketuatu" { tap(app, String(c)) }

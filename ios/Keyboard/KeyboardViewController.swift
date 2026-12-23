@@ -282,6 +282,7 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
         // 数字も記号も入力中にする。語と記号の切れ目では、先に前の分を確定する
         if composing && !e.continues(s) { head += take() }
         if !head.isEmpty { commit(head) }
+        if !e.composing, let c = s.first, c.isASCII, c.isNumber { e.setBefore(String((proxy.documentContextBeforeInput ?? "").suffix(40))) }   // 「体重」の後なら kg を出す
         e.input(s); showComposing()
     }
 

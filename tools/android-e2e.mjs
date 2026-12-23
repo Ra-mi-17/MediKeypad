@@ -95,6 +95,12 @@ const tests = {
     start({}); use('ja_flick'); type('あか'); { const [x, y] = pos(layout.keys.find(k => k.a === 'space')); sh(`input swipe ${x} ${y} ${x - 40 * density} ${y} 400`); sleep(400); } type('さ{enter}'); shot('drag'); check('入力中に空白キーでカーソルを動かしても消えない', /^(?=.*さ)(?=.*あ)(?=.*か).{3}$/);
     start({}); use('ja_flick'); type('{num}'); use('num_flick'); type('120'); const mm = layout.keys.find(k => k.f?.includes('mmHg')), [x, y] = pos(mm); sh(`input swipe ${x} ${y} ${x - Math.round(45 * density)} ${y} 60`); sleep(300); shot('num_unit'); check('数字と単位', '120mmHg');
   },
+  units() {   // 数字の前の項目名に合う単位が、2番目の候補に出るか
+    start({}); use('ja_flick'); type('たいじゅう{space}{enter}'); type('{num}'); use('num_flick'); type('60'); shot('unit_kg'); type('{space}{space}{enter}'); check('体重の後は kg', '体重60kg');
+    type('{enter}{main}'); use('ja_flick'); type('けつあつ{space}{enter}'); type('{num}'); use('num_flick'); type('120'); type('/'); type('80'); shot('unit_bp'); type('{enter}'); shot('unit_next'); bar(136); check('血圧を確定した後の予測', '体重60kg\n血圧120/80mmHg');
+    start({}); use('ja_flick'); type('{num}'); use('num_flick'); type('12'); type('/'); type('25'); shot('unit_date'); type('{enter}'); check('日付らしい数', '12/25');
+    start({}); use('ja_flick'); type('{mode}'); use('en_qwerty'); type('hr{space}'); type('72'); shot('unit_hr'); bar(90); check('英語: 空白をはさんだ項目名', 'Hr 72/min');
+  },
   order() {   // 確定と次の操作が続く場面で、文字の順番が保たれるか
     start({}); use('ja_flick'); type('しんきん{space}'); const w = field(); type('、'); check('変換中に句読点', w + '、');
     type('しんきん{space}'); type('あ'); check('変換中に次の文字', w + '、' + w + 'あ'); type('{enter}');
@@ -121,6 +127,7 @@ const tests = {
     use('en_qwerty'); type('a.b'); check('メールアドレス欄は英字の直接入力', 'a.b');
     open('data:text/html,<meta%20name=viewport%20content=width=device-width><input%20type=search%20style=font-size:40px;margin-top:20px;width:90%>'); tapField(); shot('page_search');
     use('ja_flick'); type('しんきんこうそく{space}{enter}'); check('ページの中の検索欄（日本語に戻る）', '心筋梗塞');
+    type('たいじゅう{space}{enter}'); type('{num}'); use('num_flick'); type('60'); shot('page_unit'); type('{space}{space}{enter}'); check('ページの中でも単位を選ぶ', '心筋梗塞体重60kg');
     at = ''; sh(`am force-stop ${app.split('/')[0]}`);
   },
   panels() {
