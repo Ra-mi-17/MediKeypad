@@ -77,7 +77,7 @@ final class KeyboardTests: XCTestCase {
         tap(app, "あ", "space"); var want = text(); XCTAssertFalse(want.isEmpty); tap(app, "か"); want += "か"; XCTAssertEqual(text(), want); shot("web")
         tap(app, "enter"); XCTAssertEqual(text(), want); tap(app, "backspace"); want.removeLast(); XCTAssertEqual(text(), want)
         tap(app, "mode", "a", "space"); XCTAssertEqual(text().replacingOccurrences(of: "\u{a0}", with: " ").lowercased(), want + "a ")
-        // URLの欄: 言語はそのままで、日本語なら変換し、英字は直接入力する
+        // URLの欄: 言語はそのままで、候補を出す
         tap(app, "mode"); let u = app.webViews.textFields.firstMatch; focus(app, key: "mk-あ", u); tap(app, "あ"); sleep(1); shot("url")
         XCTAssertFalse(app.descendants(matching: .any)["mk-item-絵文字"].exists)
         tap(app, "space", "enter"); sleep(1); let v = u.value as? String ?? ""; XCTAssertFalse(v.isEmpty); tap(app, "mode", "a"); sleep(1); XCTAssertEqual(u.value as? String, v + "a")
@@ -93,6 +93,17 @@ final class KeyboardTests: XCTestCase {
         app.descendants(matching: .any)["mk-item-心"].firstMatch.tap(); want += "心きんこうそく"; XCTAssertEqual(value(app), want)          // 一部だけ確定
         tap(app, "enter"); XCTAssertEqual(value(app), want)
         shot("order")
+    }
+    /// 記号と数字も入力中になり、候補が出るか
+    func test1Symbols() {
+        let app = launch(); enableKeyboard(app); focus(app, key: "mk-あ")
+        func item(_ s: String) -> XCUIElement { app.descendants(matching: .any)["mk-item-" + s].firstMatch }
+        flick(app, "や", -60, 0); sleep(1); shot("symbol_ja"); XCTAssertTrue(item("「」").exists); item("「」").tap(); XCTAssertEqual(value(app), "「」")
+        tap(app, "left", "あ", "enter"); XCTAssertEqual(value(app), "「あ」"); tap(app, "right")
+        tap(app, "、。?!", "あ", "enter"); XCTAssertEqual(value(app), "「あ」、あ")
+        tap(app, "mode"); tap(app, "o", "k", ","); sleep(1); shot("symbol_en"); XCTAssertFalse(item("絵文字").exists)
+        flick(app, "q", 0, -60); flick(app, "w", 0, -60); sleep(1); shot("digit_en"); XCTAssertFalse(item("絵文字").exists)
+        tap(app, "enter"); XCTAssertEqual(value(app).lowercased(), "「あ」、あok,12\n")   // 英語は、確定と改行を1回で行う
     }
     func test2Romaji() {
         let app = launch("-mkLayout", "qwerty"); enableKeyboard(app); focus(app, key: "mk-q")

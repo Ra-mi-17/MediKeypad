@@ -12,6 +12,7 @@ internal object Native {
     external fun loadWords(h: Long, slot: Int, path: ByteArray): Int
     external fun setMode(h: Long, mode: Int)
     external fun input(h: Long, s: ByteArray)
+    external fun continues(h: Long, s: ByteArray): Boolean
     external fun replaceLast(h: Long, s: ByteArray)
     external fun modifyLast(h: Long): Boolean
     external fun backspace(h: Long): Boolean
@@ -46,6 +47,8 @@ class Engine private constructor(private var h: Long) {
     fun loadWords(slot: Int, file: File) = Native.loadWords(h, slot, file.path.toByteArray())
     fun setMode(m: InputMode) = Native.setMode(h, m.ordinal)
     fun input(s: String) = Native.input(h, s.toByteArray())
+    /** 続けて入力するなら true。先に確定して区切るなら false */
+    fun continues(s: String) = Native.continues(h, s.toByteArray())
     fun replaceLast(s: String) = Native.replaceLast(h, s.toByteArray())
     fun modifyLast() = Native.modifyLast(h)
     fun backspace() = Native.backspace(h)

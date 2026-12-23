@@ -30,6 +30,7 @@ int mk_load_words(mk_engine *, int slot, const char *tsv_path);
 
 void mk_set_mode(mk_engine *, int mode);
 void mk_input(mk_engine *, const char *utf8);        // 1文字以上を追加
+int mk_continues(mk_engine *, const char *utf8);     // 続けて入力するなら1。先に mk_commit_raw で区切るなら0（語の後の記号など）
 void mk_replace_last(mk_engine *, const char *utf8); // トグル入力用: 末尾1文字を差し替え
 int mk_modify_last(mk_engine *);                     // 小゛゜。変化したら1
 int mk_backspace(mk_engine *);                       // 未確定文字を消したら1

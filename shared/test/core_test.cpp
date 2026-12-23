@@ -111,6 +111,18 @@ int main(int argc, char **argv) {
     for (int m = 0; m < 3; m++) for (int i = 0; i < 1500; i++) { r = r * 1103515245u + 12345u; unsigned k = (r >> 16); if (i % 40 == 0) { mk_clear(e); mk_set_mode(e, m); }
       switch (k % 12) { case 0: mk_backspace(e); break; case 1: mk_modify_last(e); break; case 2: mk_move_range(e, -1); break; case 3: mk_select(e, k % 9); break; case 4: mk_undo(e); break; default: mk_input(e, parts[(k >> 4) % 17]); }
       auto s = state(e); (void)s; } }
+  // 記号と数字も入力中になり、候補が出る。打った文字列は、区切りの位置によらずそのまま残る
+  { struct K { int mode; std::vector<const char *> keys; const char *want; };   // want: 確定した部分は | で区切る
+    const K ks[] = {{MK_ENGLISH, {"B", "1", "2"}, "B12"}, {MK_ENGLISH, {"H", "b", "A", "1", "c"}, "HbA1c"}, {MK_ENGLISH, {"c", "o", "v", "i", "d", "-", "1", "9"}, "covid-19"}, {MK_ENGLISH, {"d", "o", "n", "'", "t"}, "don't"},
+      {MK_ENGLISH, {"o", "k", ",", "g", "o"}, "ok|,|go"}, {MK_ENGLISH, {"(", "a", ")"}, "(|a|)"}, {MK_ENGLISH, {"1", "2", "0", "/", "8", "0", "mmHg"}, "120/80mmHg"}, {MK_ENGLISH, {"1", "2", ",", "a"}, "12,|a"}, {MK_ENGLISH, {"-", "5"}, "-5"}, {MK_ENGLISH, {"!", "!"}, "!!"},
+      {MK_ENGLISH, {"a", ".", "b"}, "a|.|b"}, {MK_KANA, {"（", "あ", "）"}, "（|あ）"}, {MK_KANA, {"。", "は"}, "。|は"}, {MK_KANA, {"1", "2", "0", "mg/dL"}, "120mg/dL"}, {MK_KANA, {"3", "回", "の"}, "3回|の"}, {MK_KANA, {"3", "×", "4", "="}, "3×4="}, {MK_KANA, {"(", "1", "+", "2", ")", "="}, "(1+2)="},
+      {MK_KANA, {"ね", "つ", "3", "8", ".", "5", "℃"}, "ねつ38.5|℃"}, {MK_KANA, {"3", "か", "い"}, "3かい"}, {MK_ROMAJI, {"r", "a", "-", "m", "e", "n", "。"}, "らーめん。"}};
+    for (auto &k : ks) { mk_clear(e); mk_reset_context(e); mk_set_mode(e, k.mode); std::string got;
+      for (auto c : k.keys) { if (mk_is_composing(e) && !mk_continues(e, c)) got += std::string(mk_commit_raw(e)) + "|"; mk_input(e, c); auto s = state(e); CHECK(mk_is_composing(e)); CHECK(!s.c.empty()); }
+      got += state(e).text; if (got != k.want) { failures++; std::printf("NG 区切り: %s 期待=%s\n", got.c_str(), k.want); } } }
+  CHECK(type(e, "(", MK_ENGLISH).c[0].s == "("); CHECK(type(e, "(", MK_ENGLISH).c[1].s == "()"); CHECK(type(e, "（").c[0].s == "（"); CHECK(type(e, "、").c[0].s == "、");
+  CHECK(type(e, "1234", MK_ENGLISH).find("1,234") > 0); CHECK(type(e, "120mg/dL").c[0].s == "120mg/dL"); CHECK(type(e, "120mg/dL").find("120myasthenia gravis/dL") < 0);
+  CHECK(type(e, "covid-19", MK_ENGLISH).find("COVID-19") > 0);
   mk_destroy(e);
   std::printf(failures ? "失敗 %d件\n" : "すべて成功\n", failures);
   return failures != 0;

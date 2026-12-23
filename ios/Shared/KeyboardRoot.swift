@@ -1,7 +1,7 @@
 import UIKit
 
 /// 背景 → 候補欄 → キー面／パネル → フリックガイド、の順に重ねるキーボード全体
-final class KeyboardRoot: UIInputView, UIInputViewAudioFeedback {
+final class KeyboardRoot: UIInputView {
     private final class Guide: UIView { var paint: () -> Void = {}; override func draw(_ r: CGRect) { paint() } }
 
     let keys: KeysView, strip: ItemsView, globe = UIButton(type: .custom), close = UIButton(type: .system)
@@ -11,7 +11,6 @@ final class KeyboardRoot: UIInputView, UIInputViewAudioFeedback {
     private var settings = Settings(), palette = Palette(Theme()), image: UIImage?, imageKey = ""
     private var guideKey: Key?, guideRect = CGRect.zero, guideDir = 0
     var landscape = false
-    var enableInputClicksWhenVisible: Bool { true }
 
     init(host: KeysHost, onCandidate: @escaping (Int) -> Void, onHold: @escaping (Int) -> Void, onExpand: @escaping () -> Void, onClose: @escaping () -> Void) {
         keys = KeysView(host: host); strip = ItemsView(.strip, onPick: onCandidate, onHold: onHold)

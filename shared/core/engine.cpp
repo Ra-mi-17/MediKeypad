@@ -91,6 +91,7 @@ void Engine::input(std::string_view s) {
 }
 
 void Engine::inputChar(char32_t c) {
+  if (mode_ == MK_ROMAJI && !isLower(c) && c != '\'' && units_.size() > 1 && units_.back().ch == 'n' && isKana(units_[units_.size() - 2].ch)) units_.back().ch = U'ん';   // 「らーめn。」にしない
   if (mode_ == MK_ROMAJI && c < 0x80) {
     if (c == '-') { units_.push_back({units_.empty() || !isDigit(units_.back().ch) ? U'ー' : U'-', "-"}); return; }
     if (isLower(c) || c == '\'') {
@@ -111,6 +112,28 @@ void Engine::inputChar(char32_t c) {
     }
   }
   units_.push_back({c, c < 0x80 ? std::string(1, static_cast<char>(c)) : "?"});
+}
+
+/// 語を作る文字か（それ以外は記号とみなす）
+static bool isWordChar(char32_t c) { return isDigit(c) || isAsciiAlpha(c) || isKana(c) || c == U'ー' || c == U'々' || (c >= 0x3400 && c <= 0x9fff) || (c >= 0xf900 && c <= 0xfaff); }
+static bool symbolsOnly(const std::u32string &t) { return !t.empty() && std::none_of(t.begin(), t.end(), isWordChar); }
+/// 数と記号だけ（12.5、120/80、3+4= など）
+static bool isNumeric(const std::u32string &t) {
+  return std::any_of(t.begin(), t.end(), [](char32_t c) { return isDigit(c); }) && std::none_of(t.begin(), t.end(), [](char32_t c) { return isWordChar(c) && !isDigit(c); });
+}
+
+/// 記号も数字も入力中のまま候補を出す。ただし記号に語が、英単語に記号が続くときは、語の候補が消えないようそこで区切る
+bool Engine::continues(std::string_view s) const {
+  const std::u32string t = text(), n = toU32(s);
+  if (t.empty() || n.empty()) return true;
+  if (units_.size() + n.size() > kMaxComposition) return false;
+  const bool word = std::any_of(n.begin(), n.end(), isWordChar);
+  if (symbolsOnly(t)) return !word || (isDigit(n[0]) && std::u32string_view(U"(-+.±−$€£¥#").find(t.back()) != std::u32string_view::npos);   // (1+2)、-5、.5
+  const bool kana = std::any_of(n.begin(), n.end(), isKana);
+  if (isNumeric(t)) return mode_ == MK_ENGLISH ? !isAsciiAlpha(n[0]) || isDigit(t.back()) : !kana || !toKey(t).empty();   // 「12mg」「3回」は続け、「12, a」は区切る
+  if (mode_ != MK_ENGLISH) return !toKey(t).empty() && !toKey(n).empty();   // 辞書で引けない字（3回、① など）が混ざると変換できなくなるので分ける
+  const bool joint = n[0] == U'-' || n[0] == U'\'' || n[0] == U'’';   // covid-19、x-ray、don't
+  return word || (joint && isWordChar(t.back()));
 }
 
 void Engine::replaceLast(std::string_view s) {
@@ -402,6 +425,16 @@ int Engine::addNumbers(const std::u32string &t, int consumed, int stage) {
   return 1;
 }
 
+/// 記号の候補: 対になるかっこ、辞書にある似た記号
+void Engine::addSymbols(const std::u32string &t, int consumed) {
+  static const std::unordered_map<std::string, const char *> pairs = {{"(", "()"}, {"[", "[]"}, {"{", "{}"}, {"<", "<>"}, {"\"", "\"\""}, {"'", "''"}, {"（", "（）"}, {"「", "「」"}, {"『", "『』"}, {"［", "［］"}, {"｛", "｛｝"}, {"＜", "＜＞"}};
+  const std::string u = toU8(t);
+  addCandidate({u, consumed, 0, "", {}});   // 打ったままを先頭に
+  if (auto p = pairs.find(u); p != pairs.end()) addCandidate({p->second, consumed, 0, "", {}});
+  if (const std::string key = toKey(t); !key.empty()) { addHistoryExact(key, consumed); addExactEntries(key, consumed, 40, 0, true); }
+  addKanaForms(t, consumed);
+}
+
 void Engine::addSpecials(const std::u32string &t, int consumed) {
   auto add = [&](const std::string &s, const char *note = "") { addCandidate({s, consumed, 0, note, {}}); };
   const std::string u = toU8(t);
@@ -526,7 +559,15 @@ void Engine::buildJapanese() {
   const std::string key = toKey(t);
   const int consumed = static_cast<int>(len);
   const bool all = range_ < 0;
+  const bool whole = all && len == units_.size();
+  if (whole && symbolsOnly(t)) { addSymbols(t, consumed); return; }
   if (key.empty()) { addKanaForms(text(), static_cast<int>(units_.size())); return; }
+  // 数字で始まり、かなを含まないもの（120mg/dL など）は、英字の部分を略語として読み替えない
+  if (whole && isDigit(t[0]) && std::none_of(t.begin(), t.end(), isKana)) {
+    addHistoryExact(key, consumed); addCandidate({toU8(t), consumed, 0, "", {}});
+    addSpecials(t, consumed); addKanaForms(t, consumed);
+    return;
+  }
 
   addHistoryExact(key, consumed);
   LatticeOptions o{optMedical_, optFuzzy_, ctxRid_, t};
@@ -641,6 +682,8 @@ void Engine::buildEnglish() {
   };
   auto add = [&](const std::string &s, uint8_t f) { addCandidate({s, consumed, f, "", {{lower, s, 0, 0, static_cast<uint8_t>(f & MK_F_MEDICAL)}}}); };
   add(typed, 0);
+  if (symbolsOnly(text())) { addSymbols(text(), consumed); return; }
+  if (isNumeric(text())) { addSpecials(text(), consumed); addKanaForms(text(), consumed); return; }
   if (toKey(text()).empty()) return;
   addAbbreviations(lower, consumed, 3);
   addHistoryExact(lower, consumed);
@@ -708,10 +751,12 @@ const std::string &Engine::select(int index) {
   Candidate c = cands_[index];
   out_ = c.surf;
   undoUnits_ = units_; undoText_ = units_.empty() ? "" : out_;
+  const bool symbols = symbolsOnly(text());
   units_.erase(units_.begin(), units_.begin() + std::min<size_t>(c.consumed, units_.size()));
   range_ = -1; dirty_ = true;
   if (!c.pieces.empty()) learn(c.pieces);
   else { ctxSurf_ = c.surf; ctxRid_ = dict_->posNoun(); }
+  if (symbols) { ctxSurf_.clear(); ctxRid_ = 0; }   // 記号の後は、次の語の予測につなげない
   ctxNumber_ = !c.surf.empty() && isDigit(static_cast<unsigned char>(c.surf.back()));
   return out_;
 }
@@ -726,7 +771,7 @@ const std::string &Engine::commitRaw() {
   const std::string key = toKey(t);
   const bool word = key.size() >= 2 && key.size() <= 40 && (isKana(t[0]) || isAsciiAlpha(t[0]));
   if (word && optLearn_) { learnWord(key, out_, dict_->posNoun(), dict_->posNoun(), true, nowSec()); unsaved_++; }
-  ctxSurf_ = out_; ctxRid_ = 0;
+  ctxSurf_ = symbolsOnly(t) ? "" : out_; ctxRid_ = 0;
   ctxNumber_ = isDigit(t.back());
   return out_;
 }
@@ -888,6 +933,7 @@ void mk_set_option(mk_engine *m, int o, int v) { m->e.setOption(o, v); }
 int mk_load_words(mk_engine *m, int slot, const char *p) { return m->e.loadWords(slot, p); }
 void mk_set_mode(mk_engine *m, int mode) { m->e.setMode(mode); }
 void mk_input(mk_engine *m, const char *s) { m->e.input(s); }
+int mk_continues(mk_engine *m, const char *s) { return m->e.continues(s); }
 void mk_replace_last(mk_engine *m, const char *s) { m->e.replaceLast(s); }
 int mk_modify_last(mk_engine *m) { return m->e.modifyLast(); }
 int mk_backspace(mk_engine *m) { return m->e.backspace(); }

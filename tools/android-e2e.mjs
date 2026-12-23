@@ -86,6 +86,15 @@ const tests = {
     start(); use('ja_flick'); type('{mode}'); use('en_qwerty');
     shot('english'); type('fever'); type('{space}'); type('{space}'); check('自動大文字とピリオド', 'Fever. ');
   },
+  symbols() {   // 記号と数字も入力中になり、候補が出るか（候補の2番目を押して確かめる）
+    start({}); use('ja_flick'); type('{mode}'); use('en_qwerty'); type('hb{shift}a1c'); shot('en_hba1c'); check('英語: 数字をはさむ語', 'HbA1c'); type('{space}');
+    type('('); shot('en_paren'); bar(75); check('英語: 記号の候補', 'HbA1c ()'); type('{space}');
+    type('ok'); type(','); shot('en_comma'); type('12'); shot('en_digits'); check('英語: 語・記号・数字', 'HbA1c () ok,12'); type('{enter}'); check('英語: 実行キー1回で改行', 'HbA1c () ok,12\n'); type('dyspn'); shot('en_after'); type('{space}');
+    start({}); use('ja_flick'); type('、'); shot('ja_comma'); type('しんきんこうそく{space}{enter}'); check('日本語: 記号の後も変換できる', '、心筋梗塞');
+    type('「'); shot('ja_bracket'); type('」'); type('{left}'); type('あ{enter}'); check('日本語: かっこの中へ戻る', '、心筋梗塞「あ」');
+    start({}); use('ja_flick'); type('あか'); { const [x, y] = pos(layout.keys.find(k => k.a === 'space')); sh(`input swipe ${x} ${y} ${x - 40 * density} ${y} 400`); sleep(400); } type('さ{enter}'); shot('drag'); check('入力中に空白キーでカーソルを動かしても消えない', /^(?=.*さ)(?=.*あ)(?=.*か).{3}$/);
+    start({}); use('ja_flick'); type('{num}'); use('num_flick'); type('120'); const mm = layout.keys.find(k => k.f?.includes('mmHg')), [x, y] = pos(mm); sh(`input swipe ${x} ${y} ${x - Math.round(45 * density)} ${y} 60`); sleep(300); shot('num_unit'); check('数字と単位', '120mmHg');
+  },
   order() {   // 確定と次の操作が続く場面で、文字の順番が保たれるか
     start({}); use('ja_flick'); type('しんきん{space}'); const w = field(); type('、'); check('変換中に句読点', w + '、');
     type('しんきん{space}'); type('あ'); check('変換中に次の文字', w + '、' + w + 'あ'); type('{enter}');
@@ -107,7 +116,7 @@ const tests = {
     const open = html => { sh(`am force-stop ${app.split('/')[0]}; am start -W -n ${app} -a android.intent.action.VIEW -d '${html}'`); sleep(3000); };
     open('about:blank'); at = ''; tapField(); shot('url_start');
     type('しんきんこうそく'); shot('url_candidates'); check('アドレス欄の未確定', /しんきんこうそく/); type('{space}{enter}'); check('アドレス欄で変換', /^心筋梗塞/); shot('url_done');
-    type('{mode}'); use('en_qwerty'); type('a.b'); check('アドレス欄の英字は直接入力', /^心筋梗塞a\.b/); type('{mode}'); use('ja_flick');
+    type('{mode}'); use('en_qwerty'); type('a.b'); check('アドレス欄の英字', /^心筋梗塞a\.b/); type('exampl'); shot('url_english'); check('アドレス欄の英語の予測中も打ったまま', /^心筋梗塞a\.bexampl/); type('{mode}'); use('ja_flick');
     open('data:text/html,<meta%20name=viewport%20content=width=device-width><input%20type=email%20style=font-size:40px;margin-top:20px;width:90%>'); at = 'page'; tapField(); shot('email');
     use('en_qwerty'); type('a.b'); check('メールアドレス欄は英字の直接入力', 'a.b');
     open('data:text/html,<meta%20name=viewport%20content=width=device-width><input%20type=search%20style=font-size:40px;margin-top:20px;width:90%>'); tapField(); shot('page_search');

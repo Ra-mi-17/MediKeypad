@@ -22,6 +22,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import com.medikeypad.core.Candidate
@@ -40,10 +41,9 @@ class KeyboardService : InputMethodService(), KeysView.Host {
     private var japanese = true
     private var page = "main"            // main / num / sym / sym2
     private var shift = 0                // 0:小文字 1:次の1文字だけ大文字 2:大文字固定
-    private var plain = false            // パスワード・メールアドレス・数字など、変換しない欄
-    private var url = false              // URL の欄。ブラウザの検索欄を兼ねるので、日本語なら変換する
+    private var direct = false           // パスワード・メールアドレス・数字など、変換せず直接入力する欄
+    private var url = false              // URL の欄。ブラウザの検索欄を兼ねるので候補は出すが、自動の大文字とピリオドは使わない
     private var kept: Boolean? = null    // 変換しない欄に入る前の言語（true: 日本語）
-    private val direct get() = plain || url && !japanese   // 変換せず直接入力する
     private var secret = false           // 学習・履歴を残さない欄
     private var adjusting = false        // 位置と高さを調節中
     private var dismissed = false        // 次の語の予測をたたんで、メニューを出している
@@ -99,9 +99,9 @@ class KeyboardService : InputMethodService(), KeysView.Host {
         val numeric = cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME
         secret = password || info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
         url = text && variation == InputType.TYPE_TEXT_VARIATION_URI
-        plain = password || numeric || cls == InputType.TYPE_NULL || (text && variation in setOf(InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS))
+        direct = password || numeric || cls == InputType.TYPE_NULL || (text && variation in setOf(InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS))
         if (!restarting) { engine.clear(); engine.resetContext(); selected = -1; adjusting = false; dismissed = false; root?.showPanel(null) }
-        if (!plain) { japanese = kept ?: japanese; kept = null } else if (!numeric && kept == null) { kept = japanese; japanese = false }
+        if (!direct) { japanese = kept ?: japanese; kept = null } else if (!numeric && kept == null) { kept = japanese; japanese = false }
         page = if (numeric) "num" else "main"
         shift = 0; applySettings(); autoCapitalize(); refresh()
     }
@@ -216,7 +216,7 @@ class KeyboardService : InputMethodService(), KeysView.Host {
 
     override fun labelFor(k: Key): String = when (k.action) {
         "space" -> if (engine.composing && japanese) "変換" else if (japanese) "空白" else "space"
-        "enter" -> if (engine.composing) "確定" else when ((currentInputEditorInfo?.imeOptions ?: 0) and (EditorInfo.IME_MASK_ACTION or EditorInfo.IME_FLAG_NO_ENTER_ACTION)) {
+        "enter" -> if (engine.composing && japanese) "確定" else when ((currentInputEditorInfo?.imeOptions ?: 0) and (EditorInfo.IME_MASK_ACTION or EditorInfo.IME_FLAG_NO_ENTER_ACTION)) {
             EditorInfo.IME_ACTION_SEARCH -> "検索"; EditorInfo.IME_ACTION_SEND -> "送信"; EditorInfo.IME_ACTION_GO -> "実行"; EditorInfo.IME_ACTION_NEXT -> "次へ"; EditorInfo.IME_ACTION_DONE -> "完了"; else -> "改行" }
         "mode" -> if (japanese) "あ/A" else "A/あ"
         "shift" -> if (shift == 2) "⇪" else "⇧"
@@ -235,8 +235,19 @@ class KeyboardService : InputMethodService(), KeysView.Host {
         else -> false
     }
 
-    override fun onCursorDrag(steps: Int) {
-        if (engine.composing) flush()
+    override fun onCursorDrag(steps: Int) = moveCursor(steps)
+
+    /** カーソルを動かす。入力中なら確定してから */
+    private fun moveCursor(steps: Int) {
+        val ic = currentInputConnection
+        if (engine.composing && ic != null) {
+            // 確定の直後に矢印キーを送ると、確定前の状態に戻って文字が消える入力欄があるので、1回の編集にまとめる
+            val e = ic.getExtractedText(ExtractedTextRequest(), 0)
+            ic.beginBatchEdit(); flush()
+            if (e?.text != null) (e.startOffset + e.selectionEnd + steps).coerceIn(e.startOffset, e.startOffset + e.text.length).let { ic.setSelection(it, it) }
+            ic.endBatchEdit()
+            if (e?.text != null) return
+        }
         repeat(kotlin.math.abs(steps)) { sendDownUpKeyEvents(if (steps < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }
     }
 
@@ -273,13 +284,12 @@ class KeyboardService : InputMethodService(), KeysView.Host {
         if (shift > 0 && s.length == 1 && s[0] in 'a'..'z') { s = s.uppercase(); if (shift == 1) shift = 0 }
         if (selected >= 0) flush()
         if (direct) { commit(s); refresh(); return }
-        val c = s[0]
-        val single = s.codePointCount(0, s.length) == 1
-        val letter = single && (c in 'a'..'z' || c in 'A'..'Z')
-        val compose = if (japanese) single && (letter || c in '0'..'9' || c in 'ぁ'..'ゖ' || c == 'ー' || engine.composing)
-            else letter || (c == '\'' && engine.composing)
-        if (compose) { engine.input(s); showComposing() }
-        else { flush(); commit(s); engine.resetContext(); refresh(); autoCapitalize() }
+        // 数字も記号も入力中にする。語と記号の切れ目では、先に前の分を確定する
+        val ic = currentInputConnection
+        ic?.beginBatchEdit()
+        if (engine.composing && !engine.continues(s)) commit(engine.commitRaw())
+        engine.input(s); showComposing()
+        ic?.endBatchEdit()
     }
 
     private fun backspace() {
@@ -309,14 +319,14 @@ class KeyboardService : InputMethodService(), KeysView.Host {
         }
         flush()
         val ic = currentInputConnection
-        if (!japanese && settings.bool("doubleSpace") && !direct && now - lastSpace < 600 && ic?.getTextBeforeCursor(2, 0)?.let { it.length == 2 && it[0].isLetterOrDigit() && it[1] == ' ' } == true) {
+        if (!japanese && settings.bool("doubleSpace") && !direct && !url && now - lastSpace < 600 && ic?.getTextBeforeCursor(2, 0)?.let { it.length == 2 && it[0].isLetterOrDigit() && it[1] == ' ' } == true) {
             ic.deleteSurroundingText(1, 0); commit(". "); lastSpace = 0
         } else { commit(if (japanese && !direct) "　" else " "); lastSpace = now }
         engine.resetContext(); refresh(); autoCapitalize()
     }
 
     private fun enter() {
-        if (engine.composing) { flush(); return }
+        if (engine.composing) { flush(); if (japanese) return }   // 英語は、確定と改行・実行を1回で行う
         val info = currentInputEditorInfo
         val action = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
         engine.resetContext()
@@ -326,13 +336,14 @@ class KeyboardService : InputMethodService(), KeysView.Host {
     }
 
     private fun modify() {
-        if (engine.composing && selected < 0) { if (engine.modifyLast()) showComposing() }
-        else if (!engine.composing && !japanese) { shift = if (shift == 0) 1 else 0; refresh() }
+        if (engine.composing && selected < 0 && engine.modifyLast()) showComposing()
+        else if (!japanese) { shift = if (shift == 0) 1 else 0; refresh() }
     }
 
     private fun arrow(dir: Int) {
-        if (engine.composing) { selected = -1; engine.moveRange(dir); showComposing() }
-        else sendDownUpKeyEvents(if (dir < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)
+        // 変換範囲を動かすのは日本語の語だけ。「（）」の後の ← などは、確定してカーソルを動かす
+        if (engine.composing && japanese && state.text.any { it.isLetterOrDigit() }) { selected = -1; engine.moveRange(dir); showComposing(); return }
+        moveCursor(dir)
     }
 
     /** 直前の確定を取り消して未確定に戻す */
@@ -350,7 +361,7 @@ class KeyboardService : InputMethodService(), KeysView.Host {
     }
 
     private fun autoCapitalize() {
-        if (japanese || direct || !settings.bool("autoCap") || shift == 2 || engine.composing) return
+        if (japanese || direct || url || !settings.bool("autoCap") || shift == 2 || engine.composing) return
         val info = currentInputEditorInfo ?: return
         val on = info.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT && currentInputConnection?.getCursorCapsMode(InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) ?: 0 != 0
         val v = if (on) 1 else 0

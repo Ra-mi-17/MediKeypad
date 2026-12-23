@@ -1,5 +1,8 @@
 import UIKit
 
+/// キーを押した音（playInputClick）を鳴らすには、inputView がこれに準拠している必要がある
+extension UIInputView: @retroactive UIInputViewAudioFeedback { public var enableInputClicksWhenVisible: Bool { true } }
+
 final class KeyboardViewController: UIInputViewController, KeysHost {
     private var engine: Engine?
     private var root: KeyboardRoot!
@@ -10,10 +13,9 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
     private var japanese = true
     private var page = "main"            // main / num / sym / sym2
     private var shift = 0                // 0:小文字 1:次の1文字だけ大文字 2:大文字固定
-    private var plain = false            // パスワード・メールアドレス・数字など、変換しない欄
-    private var url = false              // URL の欄。ブラウザの検索欄を兼ねることがあるので、日本語なら変換する
+    private var direct = false           // パスワード・メールアドレス・数字など、変換せず直接入力する欄
+    private var url = false              // URL の欄。検索欄を兼ねることがあるので候補は出すが、自動の大文字とピリオドは使わない
     private var kept: Bool?              // 英字だけの欄に入る前の言語（true: 日本語）
-    private var direct: Bool { plain || url && !japanese }   // 変換せず直接入力する
     private var adjusting = false        // 位置と高さを調節中
     private var dismissed = false        // 次の語の予測をたたんで、メニューを出している
     private var marked = false           // 入力欄に未確定文字列を出しているか
@@ -34,7 +36,9 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
         super.viewDidLoad()
         engine = Engine()
         root = KeyboardRoot(host: self, onCandidate: { [unowned self] in pick($0) }, onHold: { [unowned self] in hold($0) }, onExpand: { [unowned self] in toggleExpanded() }, onClose: { [unowned self] in dismissKeyboard() })
-        inputView = root
+        // root を inputView にすると高さの指定が効かない（OSの既定の高さのままになる）ので、標準の view に貼り付ける
+        root.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(root)
+        NSLayoutConstraint.activate([root.leadingAnchor.constraint(equalTo: view.leadingAnchor), root.trailingAnchor.constraint(equalTo: view.trailingAnchor), root.topAnchor.constraint(equalTo: view.topAnchor), root.bottomAnchor.constraint(equalTo: view.bottomAnchor)])
         root.globe.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
         let c = root.heightAnchor.constraint(equalToConstant: 260); c.priority = UILayoutPriority(999); c.isActive = true; heightC = c
         reload(force: true)
@@ -87,8 +91,8 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
     private func startInput() {
         let types: [UIKeyboardType] = [.numberPad, .decimalPad, .phonePad, .asciiCapableNumberPad]
         let type = proxy.keyboardType ?? .default, numeric = types.contains(type)
-        url = type == .URL; plain = numeric || type == .emailAddress || proxy.isSecureTextEntry == true
-        if !plain && type != .asciiCapable { japanese = kept ?? japanese; kept = nil } else if !numeric && kept == nil { kept = japanese; japanese = false }
+        url = type == .URL; direct = numeric || type == .emailAddress || proxy.isSecureTextEntry == true
+        if !direct && type != .asciiCapable { japanese = kept ?? japanese; kept = nil } else if !numeric && kept == nil { kept = japanese; japanese = false }
         page = numeric ? "num" : "main"; shift = 0; selected = -1; adjusting = false; dismissed = false; marked = false
         engine?.clear(); engine?.resetContext(); closePanel()
         root.globe.isHidden = !needsInputModeSwitchKey
@@ -213,7 +217,7 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
         switch k.action {
         case "space": return composing && japanese ? "変換" : japanese ? "空白" : "space"
         case "enter":
-            if composing { return "確定" }
+            if composing && japanese { return "確定" }
             switch proxy.returnKeyType ?? .default {
             case .search, .google, .yahoo: return "検索"
             case .send: return "送信"
@@ -252,9 +256,9 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
         case "backspace": if dir == 1 { deleteLine() } else { backspace() }
         case "space": space()
         case "enter": enter()
-        case "modify": if composing { if selected < 0, engine?.modifyLast() == true { showComposing() } } else if !japanese { shift = shift == 0 ? 1 : 0; refresh() }
+        case "modify": if composing, selected < 0, engine?.modifyLast() == true { showComposing() } else if !japanese { shift = shift == 0 ? 1 : 0; refresh() }
         case "undo": undo()
-        case "left", "right": let d = k.action == "left" ? -1 : 1; if composing { selected = -1; engine?.moveRange(d); showComposing() } else { moveCursor(d) }
+        case "left", "right": let d = k.action == "left" ? -1 : 1; if composing, japanese, state.text.contains(where: { $0.isLetter || $0.isNumber }) { selected = -1; engine?.moveRange(d); showComposing() } else { flush(); moveCursor(d) }   // 「（）」の後の ← などは、確定してカーソルを動かす
         case "shift": shift = shift == 2 ? 0 : shift == 1 ? (Date().timeIntervalSince(shiftAt) < 0.35 ? 2 : 0) : 1; shiftAt = Date(); refresh()
         case "mode": flush(); japanese.toggle(); page = "main"; shift = 0; updateLayout(); autoCapitalize(); refresh()
         case "num", "sym", "sym2", "main": page = k.action; updateLayout(); refresh()
@@ -273,12 +277,12 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
             tapIndex = 0; lastTap = (k, Date())
         } else { lastTap = nil }
         if shift > 0 && isLower(s) { s = s.uppercased(); if shift == 1 { shift = 0 } }
-        let head = selected >= 0 ? take() : ""   // 変換中に続きを打つと、選んだ候補で確定する
-        guard !direct, engine != nil else { commit(s); refresh(); return }
-        let single = s.unicodeScalars.count == 1, v = s.unicodeScalars.first!.value
-        let letter = single && ((97...122).contains(v) || (65...90).contains(v))
-        let compose = japanese ? single && (letter || (48...57).contains(v) || (0x3041...0x3096).contains(v) || s == "ー" || composing) : letter || (s == "'" && composing)
-        if compose { if !head.isEmpty { commit(head) }; engine?.input(s); showComposing() } else { commit(head + take() + s); engine?.resetContext(); refresh(); autoCapitalize() }
+        var head = selected >= 0 ? take() : ""   // 変換中に続きを打つと、選んだ候補で確定する
+        guard !direct, let e = engine else { commit(head + s); refresh(); return }
+        // 数字も記号も入力中にする。語と記号の切れ目では、先に前の分を確定する
+        if composing && !e.continues(s) { head += take() }
+        if !head.isEmpty { commit(head) }
+        e.input(s); showComposing()
     }
 
     private func backspace() {
@@ -296,11 +300,11 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
         if composing && japanese { if !state.candidates.isEmpty { selected = (selected + 1) % state.candidates.count; showComposing() }; return }
         if composing { commit(take() + " "); lastSpace = Date(); engine?.resetContext(); refresh(); autoCapitalize(); return }
         let tail = Array((proxy.documentContextBeforeInput ?? "").suffix(2))
-        if !japanese, settings.doubleSpace, !direct, Date().timeIntervalSince(lastSpace) < 0.6, tail.count == 2, tail[0].isLetter || tail[0].isNumber, tail[1] == " " { erase(1); commit(". "); lastSpace = .distantPast }
+        if !japanese, settings.doubleSpace, !direct, !url, Date().timeIntervalSince(lastSpace) < 0.6, tail.count == 2, tail[0].isLetter || tail[0].isNumber, tail[1] == " " { erase(1); commit(". "); lastSpace = .distantPast }
         else { commit(japanese && !direct ? "　" : " "); lastSpace = Date() }
         engine?.resetContext(); refresh(); autoCapitalize()
     }
-    private func enter() { if composing { flush(); return }; engine?.resetContext(); commit("\n"); refresh(); autoCapitalize() }
+    private func enter() { if composing && japanese { flush(); return }; let head = take(); engine?.resetContext(); commit(head + "\n"); refresh(); autoCapitalize() }
 
     /// 直前の確定を取り消して未確定に戻す
     private func undo() {
@@ -313,7 +317,7 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
     }
 
     private func autoCapitalize() {
-        guard !japanese, !direct, settings.autoCap, shift != 2, !composing else { return }
+        guard !japanese, !direct, !url, settings.autoCap, shift != 2, !composing else { return }
         let before = proxy.documentContextBeforeInput ?? "", end = before.last(where: { $0 != " " })
         let start = before.isEmpty || before.hasSuffix("\n") || (before.hasSuffix(" ") && (end.map { ".!?".contains($0) } ?? true))
         let v = (proxy.autocapitalizationType ?? .sentences) != .none && start ? 1 : 0

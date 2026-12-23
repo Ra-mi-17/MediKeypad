@@ -24,6 +24,8 @@ final class Engine {
     @discardableResult func load(_ slot: Int32, _ url: URL?) -> Int { Int(mk_load_words(h, slot, url?.path ?? "")) }
     func mode(_ m: InputMode) { mk_set_mode(h, m.rawValue) }
     func input(_ s: String) { mk_input(h, s) }
+    /// 続けて入力するなら true。先に確定して区切るなら false
+    func continues(_ s: String) -> Bool { mk_continues(h, s) != 0 }
     func replaceLast(_ s: String) { mk_replace_last(h, s) }
     func modifyLast() -> Bool { mk_modify_last(h) != 0 }
     @discardableResult func backspace() -> Bool { mk_backspace(h) != 0 }

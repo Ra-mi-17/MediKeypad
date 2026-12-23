@@ -51,7 +51,9 @@ jobs:
           run() {
             mkdir -p "$PWD/shots/$1"
             ID=$(xcrun simctl list devices available | grep -E "$2" | head -1 | grep -oE '[0-9A-F-]{36}')
-            xcrun simctl boot "$ID"
+            xcrun simctl bootstatus "$ID" -b > /dev/null
+            # 閉じたキーボードを、入力欄を押したときにまた出す（シミュレーターは外付けキーボードがあるとみなして隠したままにする）
+            for d in com.apple.keyboard.preferences com.apple.Preferences; do xcrun simctl spawn "$ID" defaults write $d AutomaticMinimizationEnabled -bool false; done
             TEST_RUNNER_SHOT_DIR="$PWD/shots/$1" xcodebuild test-without-building -project ios/MediKeypad.xcodeproj -scheme MediKeypad -destination "id=$ID" -derivedDataPath out/dd 2>&1 | tee "shots/$1/test.log" | grep -E "error:|Test Case|\*\*" || true
             xcrun simctl shutdown "$ID"
             grep -q "\*\* TEST EXECUTE SUCCEEDED \*\*" "shots/$1/test.log"

@@ -29,6 +29,7 @@ class Engine {
   int loadWords(int slot, const char *path);
   void setMode(int m) { mode_ = m; dirty_ = true; }
   void input(std::string_view s);
+  bool continues(std::string_view s) const;
   void replaceLast(std::string_view s);
   bool modifyLast();
   bool backspace();
@@ -62,6 +63,7 @@ class Engine {
   void addDictionaryPredictions(const std::string &key, int consumed);
   void addExactEntries(const std::string &key, int consumed, int limit, uint8_t flags, bool symbols);
   void addAbbreviations(const std::string &key, int consumed, int limit);
+  void addSymbols(const std::u32string &t, int consumed);
   void addSpecials(const std::u32string &t, int consumed);
   int addNumbers(const std::u32string &t, int consumed, int stage);
   void addPartials(const std::u32string &t, const std::string &key, const Conversion &best);

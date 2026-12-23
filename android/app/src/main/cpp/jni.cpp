@@ -25,6 +25,7 @@ FN(void, setOption)(JNIEnv *, jobject, jlong h, jint o, jint v) { mk_set_option(
 FN(jint, loadWords)(JNIEnv *env, jobject, jlong h, jint slot, jbyteArray p) { return mk_load_words(E(h), slot, str(env, p).c_str()); }
 FN(void, setMode)(JNIEnv *, jobject, jlong h, jint m) { mk_set_mode(E(h), m); }
 FN(void, input)(JNIEnv *env, jobject, jlong h, jbyteArray s) { mk_input(E(h), str(env, s).c_str()); }
+FN(jboolean, continues)(JNIEnv *env, jobject, jlong h, jbyteArray s) { return mk_continues(E(h), str(env, s).c_str()) != 0; }
 FN(void, replaceLast)(JNIEnv *env, jobject, jlong h, jbyteArray s) { mk_replace_last(E(h), str(env, s).c_str()); }
 FN(jboolean, modifyLast)(JNIEnv *, jobject, jlong h) { return mk_modify_last(E(h)) != 0; }
 FN(jboolean, backspace)(JNIEnv *, jobject, jlong h) { return mk_backspace(E(h)) != 0; }
