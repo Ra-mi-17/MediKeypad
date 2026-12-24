@@ -112,6 +112,29 @@ final class KeyboardTests: XCTestCase {
         tap(app, "mode"); tap(app, "h", "r", "space"); flick(app, "u", 0, -60); flick(app, "w", 0, -60); sleep(1); shot("unit_hr")
         XCTAssertTrue(item("72/min").exists); item("72/min").tap(); XCTAssertEqual(value(app).lowercased(), "hr 72/min")
     }
+    /// 背景画像があっても、広げた候補や絵文字の下地が候補欄と同じ色になるか（1色の画像を背景にして、画面の色を比べる）
+    func test1Expand() {
+        let app = launch("-mkPhoto"); enableKeyboard(app); focus(app, key: "mk-あ")
+        func e(_ s: String) -> XCUIElement { app.descendants(matching: .any)[s].firstMatch }
+        func colors(_ ys: [CGFloat]) -> [[Int]] {
+            let i = XCUIScreen.main.screenshot().image.cgImage!, k = CGFloat(i.width) / app.frame.width
+            return ys.map { y in
+                var b = [UInt8](repeating: 0, count: 4)
+                let c = CGContext(data: &b, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+                c.draw(i.cropping(to: CGRect(x: ((app.frame.width - 2) * k).rounded(), y: (y * k).rounded(), width: 1, height: 1))!, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+                return b.prefix(3).map(Int.init)
+            }
+        }
+        func distance(_ a: [Int], _ b: [Int]) -> Int { zip(a, b).map { abs($0 - $1) }.max()! }
+        flick(app, "さ", -60, 0); sleep(1)
+        let bar = e("mk-close").frame, ys = [bar.midY, bar.maxY + 30, bar.maxY + 150], closed = colors(ys); shot("photo")
+        XCTAssertGreaterThan(distance(closed[0], closed[1]), 60, "\(closed)")   // キー面は画像のまま
+        e("mk-item-▾").tap(); sleep(1); let open = colors(ys); shot("photo_expanded")
+        for c in open { XCTAssertLessThan(distance(c, closed[0]), 8, "\(open) \(closed)") }
+        e("mk-item-▴").tap(); sleep(1); XCTAssertLessThan(distance(colors(ys)[1], closed[1]), 8)
+        tap(app, "enter"); if e("mk-item-メニュー").exists { e("mk-item-メニュー").tap(); sleep(1) }
+        e("mk-item-絵文字").tap(); sleep(1); XCTAssertLessThan(distance(colors([bar.maxY + 100])[0], closed[0]), 8); shot("photo_emoji")
+    }
     func test2Romaji() {
         let app = launch("-mkLayout", "qwerty"); enableKeyboard(app); focus(app, key: "mk-q")
         for c in "kouketuatu" { tap(app, String(c)) }

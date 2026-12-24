@@ -64,7 +64,7 @@ class KeyboardRoot(context: Context, host: KeysView.Host, onCandidate: (Int) -> 
         panel = v
         if (v != null) addView(v, childCount - 1)
         keys.visibility = if (v == null) VISIBLE else INVISIBLE
-        requestLayout()
+        requestLayout(); invalidate()
     }
 
     private fun loadImage() {
@@ -120,9 +120,10 @@ class KeyboardRoot(context: Context, host: KeysView.Host, onCandidate: (Int) -> 
             val s = max(width.toFloat() / it.width, height.toFloat() / it.height)
             val sw = (width / s).toInt(); val sh = (height / s).toInt(); val sx = (it.width - sw) / 2; val sy = (it.height - sh) / 2
             c.drawBitmap(it, Rect(sx, sy, sx + sw, sy + sh), Rect(0, 0, width, height), paint)
-            // 候補欄の文字が画像に埋もれないように下地を敷く
-            paint.color = theme.bg; paint.alpha = 190; c.drawRect(0f, 0f, width.toFloat(), strip.bottom.toFloat(), paint)
         }
+        // 候補欄の文字が画像に埋もれないように下地を敷く。広げた候補などのパネルにも、候補欄から続けて同じ色を敷く
+        val base = panel?.bottom ?: if (image != null) strip.bottom else 0
+        if (base > 0) { paint.color = theme.bg; paint.alpha = 190; c.drawRect(0f, 0f, width.toFloat(), base.toFloat(), paint) }
         paint.alpha = 255
     }
 

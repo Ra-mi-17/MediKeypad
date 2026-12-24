@@ -40,7 +40,7 @@ final class KeyboardRoot: UIInputView {
     func show(panel v: UIView?, tag: String = "") {
         panel?.removeFromSuperview(); panel = v; panelTag = tag
         if let v { insertSubview(v, belowSubview: guideView) }
-        keys.isHidden = v != nil; setNeedsLayout(); layoutIfNeeded()
+        keys.isHidden = v != nil; setNeedsLayout(); layoutIfNeeded(); setNeedsDisplay()
     }
     func toast(_ s: String) {
         toast.text = s; toast.isHidden = false; UIAccessibility.post(notification: .announcement, argument: s)
@@ -101,8 +101,10 @@ final class KeyboardRoot: UIInputView {
             let s = max(bounds.width / i.size.width, bounds.height / i.size.height), w = i.size.width * s, h = i.size.height * s
             c.interpolationQuality = .high
             i.draw(in: CGRect(x: (bounds.width - w) / 2, y: (bounds.height - h) / 2, width: w, height: h), blendMode: .normal, alpha: t.imageOpacity)
-            palette.bg.withAlphaComponent(0.75).setFill(); UIRectFillUsingBlendMode(CGRect(x: 0, y: 0, width: bounds.width, height: bar), .normal)  // 候補の文字が画像に埋もれないように
         }
+        // 候補の文字が画像に埋もれないように下地を敷く。広げた候補などのパネルにも、候補欄から続けて同じ色を敷く
+        let base = panel?.frame.maxY ?? (image != nil ? bar : 0)
+        if base > 0 { palette.bg.withAlphaComponent(0.75).setFill(); UIRectFillUsingBlendMode(CGRect(x: 0, y: 0, width: bounds.width, height: base), .normal) }
     }
 
     // ---- 押している間に出る拡大表示とフリックの十字ガイド ----

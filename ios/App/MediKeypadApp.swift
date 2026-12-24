@@ -20,6 +20,7 @@ final class Model: ObservableObject {
         if a.contains("-mkReset") { try? FileManager.default.removeItem(at: Store.settingsURL); try? FileManager.default.removeItem(at: Store.wordsURL); s = Store.load() }
         if let i = a.firstIndex(of: "-mkLayout"), a.indices.contains(i + 1) { s.jaLayout = a[i + 1]; Store.save(s) }
         if let i = a.firstIndex(of: "-mkTheme"), a.indices.contains(i + 1), let t = Store.themes.first(where: { $0.name == a[i + 1] }) { s.theme = t; Store.save(s) }
+        if a.contains("-mkPhoto"), let d = UIGraphicsImageRenderer(size: CGSize(width: 60, height: 60)).image(actions: { c in UIColor(red: 1, green: 0, blue: 0.8, alpha: 1).setFill(); c.fill(CGRect(x: 0, y: 0, width: 60, height: 60)) }).jpegData(compressionQuality: 1), let n = Store.importImage(d) { s.theme.image = n; Store.save(s) }
         #endif
     }
 }

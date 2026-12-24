@@ -2,6 +2,7 @@
 //   node tools/android-e2e.mjs [画像の保存先]      ※デバッグ版をインストール済みのこと。学習・設定は初期化される
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import zlib from 'node:zlib';
 const out = process.argv[2];
 const layouts = JSON.parse(fs.readFileSync(new URL('../shared/data/layouts.json', import.meta.url)));
 const env = { ...process.env, MSYS_NO_PATHCONV: '1' };
@@ -135,6 +136,22 @@ const tests = {
     bar(38); shot('emoji'); sh(`input tap ${W / 2 | 0} ${bottom - Math.round(130 * density)}`); sleep(300); check('絵文字', /\p{Extended_Pictographic}/u);
     sh(`input tap ${Math.round(W * 0.1)} ${bottom - Math.round(24 * density)}`); sleep(300); bar(108); shot('symbols');
     sh(`input tap ${Math.round(W * 0.1)} ${bottom - Math.round(24 * density)}`); sleep(300); bar(175); shot('snippets');
+  },
+  expand() {   // 背景画像があっても、広げた候補や絵文字の下地が候補欄と同じ色になるか（1色の画像を背景にして、画素の色を比べる）
+    if (!debug) return;
+    const chunk = (t, b) => { const x = Buffer.concat([Buffer.from(t), b]), n = Buffer.alloc(4), c = Buffer.alloc(4); n.writeUInt32BE(b.length); c.writeUInt32BE(zlib.crc32(x)); return Buffer.concat([n, x, c]); };
+    const head = Buffer.from([0, 0, 0, 8, 0, 0, 0, 8, 8, 2, 0, 0, 0]), rows = Buffer.concat(Array(8).fill(Buffer.from([0, ...Array(8).fill([255, 0, 200]).flat()])));
+    const png = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]).toString('base64');
+    sh(`run-as ${PKG} sh -c 'mkdir -p files/images; echo ${png} | base64 -d > files/images/t.png'`);
+    const pixels = (...ys) => { const b = execFileSync('adb', ['exec-out', 'screencap'], { env, maxBuffer: 1 << 26 }), w = b.readUInt32LE(0), h = b.readUInt32LE(4), at = b.length - w * h * 4; return ys.map(y => [...b.subarray(at + (y * w + w - 2) * 4).subarray(0, 3)].join()); };
+    for (const theme of [{ image: 't.png' }, { image: 't.png', bg: '#101418', bg2: '#101418', text: '#FFFFFF' }]) {
+      start({ theme }); use('ja_flick'); type('しん');
+      const y = barY(), low = bottom - Math.round(30 * density), more = () => { sh(`input tap ${W - Math.round(66 * density)} ${y}`); sleep(600); };
+      const [strip, keys] = pixels(y, low); check('キー面は画像のまま', '255,0,200', keys); check('候補欄には下地がある', 'true', String(strip !== keys));
+      more(); shot('expanded_' + (theme.bg ? 'dark' : 'light')); check('広げた候補の下地', [strip, strip, strip].join(' '), pixels(y, y + Math.round(40 * density), low).join(' '));
+      more(); check('閉じると元に戻る', [strip, keys].join(' '), pixels(y, low).join(' ')); type('{enter}');
+      bar(48); bar(38); check('絵文字の下地', strip, pixels(bottom - Math.round(130 * density))[0]); shot('expanded_emoji');
+    }
   },
   place() {
     const open = () => /mInputShown=true/.test(sh('dumpsys input_method'));
