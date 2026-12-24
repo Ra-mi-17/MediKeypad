@@ -58,6 +58,9 @@ jobs:
             open -a Simulator --args -CurrentDeviceUDID "$ID"; sleep 10
             for d in com.apple.keyboard.preferences com.apple.Preferences; do xcrun simctl spawn "$ID" defaults write $d AutomaticMinimizationEnabled -bool false; done
             TEST_RUNNER_SHOT_DIR="$PWD/shots/$1" xcodebuild test-without-building -project ios/MediKeypad.xcodeproj -scheme MediKeypad -destination "id=$ID" -derivedDataPath out/dd 2>&1 | tee "shots/$1/test.log" | grep -E "error:|Test Case|\*\*" || true
+            # キーボードが起動しなかったときの手がかり
+            cp ~/Library/Logs/DiagnosticReports/*edi*eypad* "shots/$1/" 2>/dev/null || true
+            xcrun simctl spawn "$ID" log show --last 25m --style compact --predicate 'eventMessage CONTAINS[c] "medikeypad" AND (eventMessage CONTAINS[c] "fail" OR eventMessage CONTAINS[c] "error" OR eventMessage CONTAINS[c] "terminat" OR eventMessage CONTAINS[c] "crash" OR eventMessage CONTAINS[c] "exit")' 2>/dev/null | cut -c1-400 | tail -400 > "shots/$1/system.log" || true
             xcrun simctl shutdown "$ID"
             grep -q "\*\* TEST EXECUTE SUCCEEDED \*\*" "shots/$1/test.log"
           }

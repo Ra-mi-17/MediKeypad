@@ -113,7 +113,7 @@ final class KeyboardTests: XCTestCase {
         XCTAssertTrue(item("72/min").exists); item("72/min").tap(); XCTAssertEqual(value(app).lowercased(), "hr 72/min")
     }
     /// 背景画像があっても、広げた候補や絵文字の下地が候補欄と同じ色になるか（1色の画像を背景にして、画面の色を比べる）
-    func test1Expand() {
+    func test3Expand() {
         let app = launch("-mkPhoto"); enableKeyboard(app); focus(app, key: "mk-あ")
         func e(_ s: String) -> XCUIElement { app.descendants(matching: .any)[s].firstMatch }
         func colors(_ ys: [CGFloat]) -> [[Int]] {

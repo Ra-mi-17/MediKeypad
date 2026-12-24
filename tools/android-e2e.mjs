@@ -45,10 +45,19 @@ const type = s => { sh((s.match(/\{[^}]+\}|./gu) ?? []).map(cmd).join('; ')); sl
 const bar = x => { sh(`input tap ${Math.round(x * density)} ${barY()}`); sleep(400); };
 let at = '';   // 'page': ブラウザのアドレス欄を除いた、ページの中の入力欄
 const fields = () => { sh('uiautomator dump /sdcard/u.xml'); return (sh('cat /sdcard/u.xml').match(/<node[^>]*class="android.widget.EditText"[^>]*>/g) ?? []).filter(n => at !== 'page' || !/resource-id="[^"]*:id\/url_/.test(n)); };
+/** キーボードが出て、せり上がる動きが止まるまで待つ（途中で押すと、別の場所に当たる） */
+function settle() {
+  let last;
+  for (let i = 0; i < 20; i++) {
+    const b = execFileSync('adb', ['exec-out', 'screencap'], { env, maxBuffer: 1 << 26 }), now = zlib.crc32(b.subarray(b.length - Math.round(200 * density) * W * 4));
+    if (now === last && /mInputShown=true/.test(sh('dumpsys input_method'))) return; last = now; sleep(150);
+  }
+  throw Error('キーボードの表示が落ち着きません');
+}
 function tapField() {
   for (let i = 0; i < 5; i++) {
     const b = fields()[0]?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
-    if (b) { sh(`input tap ${(+b[1] + +b[3]) >> 1} ${(+b[2] + +b[4]) >> 1}`); sleep(1300); measure(); return; } sleep(1000);
+    if (b) { sh(`input tap ${(+b[1] + +b[3]) >> 1} ${(+b[2] + +b[4]) >> 1}`); sleep(900); measure(); settle(); return; } sleep(1000);
   }
   throw Error('入力欄が見つかりません');
 }
