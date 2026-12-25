@@ -24,18 +24,42 @@
 
 iOSはApp Store以外のアプリを直接インストールできません。**パソコンと、ご自身のApple IDでの署名が必要**です。
 
-1. パソコンに [AltStore](https://altstore.io) または [Sideloadly](https://sideloadly.io) を入れます。
-2. [最新のリリース](https://github.com/Ra-mi-17/MediKeypad/releases/latest)から `MediKeypad-iOS.ipa` をダウンロードし、そのツールで iPhone・iPad にインストールします。アプリ拡張（App Extensions）を残すか聞かれたら、**残す**を選びます。キーボードの本体が拡張に入っているためです。
-3. 端末の「設定 → プライバシーとセキュリティ → デベロッパモード」をオンにし、「設定 → 一般 → VPNとデバイス管理」で自分のApple IDを信頼します。
+1. パソコンに [AltStore Classic](https://altstore.io) または [Sideloadly](https://sideloadly.io) を入れます。迷ったら AltStore Classic をおすすめします（AltStore PAL では入れられません）。Windowsでの詳しい手順は[下](#windowsとaltstore-classicでの入れ方)にあります。
+2. [最新のリリース](https://github.com/Ra-mi-17/MediKeypad/releases/latest)から `MediKeypad-iOS.ipa` をダウンロードし、そのツールで iPhone・iPad にインストールします。アプリ拡張（App Extensions）を残すか聞かれたら、**残す**（Keep）を選びます。キーボードの本体が拡張に入っているためです。
+3. 端末の「設定 → 一般 → VPNとデバイス管理」で自分のApple IDを信頼し、「設定 → プライバシーとセキュリティ → デベロッパモード」をオンにします。
 4. MediKeypad を開いて「設定を開く」→「キーボード」→ MediKeypad をオンにします。項目が見当たらないときは、設定の「一般 → キーボード → キーボード → 新しいキーボードを追加」から選びます。
 5. AI・振動・コピー履歴を使う場合は「フルアクセスを許可」もオンにします。ふつうの変換には必要ありません。
 
 無料のApple IDには、Appleの決まりで次の制限があります。
 
-- 署名は**7日で切れます**。AltStoreなら、パソコンと同じWi-Fiにつながっているときに自動で更新できます。
+- 署名は**7日で切れます**。パソコンでツールが動いていて端末とつながっていれば、自動で更新を試みます。
 - 同時に入れておけるアプリは3つまでです。
 
 有料の Apple Developer Program（年額）に入っていれば、有効期間は1年になります。
+
+#### WindowsとAltStore Classicでの入れ方
+
+1. [Microsoft Store版のiTunes](https://apps.microsoft.com/detail/9pb2mz1zmb1s)を入れます。
+2. [altstore.io](https://altstore.io) からWindows用のAltServerをダウンロードして展開し、`Setup.exe` を実行します。
+3. スタートメニューで「AltServer」を検索し、「管理者として実行」で起動します。ネットワークの確認が出たら許可します。
+4. 端末をケーブルでつなぎ、ロックを解除して「信頼」を押します。iTunesの端末の画面で、Wi-Fi経由の同期をオンにします。
+5. 画面右下のAltServerのアイコン →「Install AltStore」→ 自分の端末を選び、Apple IDを入力します。
+6. 上の手順3のとおり、端末でApple IDを信頼し、デベロッパモードをオンにします。
+7. 端末でAltStoreを開き、「My Apps」→「＋」から `MediKeypad-iOS.ipa` を選びます。
+
+AltStoreの説明は[公式の手順（英語）](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows)にもあります。
+
+#### うまくいかないとき
+
+| 症状 | 試すこと |
+|---|---|
+| iTunesのサインインで「不明なエラー（9039）」や「ネットワーク接続がリセットされました」と出る | iTunesにはサインインしないまま、次の手順へ進んでみてください。Apple IDはAltServerの画面で別に入力します |
+| iTunesに「ドライバがインストールされていません」と出る | iTunesを閉じ、端末をつなぎ直して「信頼」を押し、iTunesを開き直します。変わらなければ、Windows UpdateでAppleのドライバーを入れて再起動します |
+| 端末のAltStoreでサインインすると、AltServerへの接続が切れる | AltServerを終了して「管理者として実行」で開き直します。端末はケーブルでつなぎ、パソコンと同じWi-Fiに入れ、VPNを切ります。「設定 → プライバシーとセキュリティ → ローカルネットワーク」でAltStoreがオンかも確かめます |
+| それでもサインインできない | 下の「AltStoreを使わずに直接入れる」を試してください |
+| MediKeypadに切り替えても、Appleのキーボードが出る | 🌐でもう一度切り替えてみてください |
+
+**AltStoreを使わずに直接入れる：** パソコンに `MediKeypad-iOS.ipa` をダウンロードし、**Shiftキーを押しながら**AltServerのアイコンを押して、「Sideload .ipa」→ 自分の端末 → ファイルの順に選びます。この方法では自動更新に頼れないので、7日以内に同じ操作で入れ直してください。
 
 ## できること
 
