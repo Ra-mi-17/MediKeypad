@@ -138,6 +138,9 @@ const tests = {
     open('data:text/html,<meta%20name=viewport%20content=width=device-width><input%20type=search%20style=font-size:40px;margin-top:20px;width:90%>'); tapField(); shot('page_search');
     use('ja_flick'); type('しんきんこうそく{space}{enter}'); check('ページの中の検索欄（日本語に戻る）', '心筋梗塞');
     type('たいじゅう{space}{enter}'); type('{num}'); use('num_flick'); type('60'); shot('page_unit'); type('{space}{space}{enter}'); check('ページの中でも単位を選ぶ', '心筋梗塞体重60kg');
+    // 未確定のまま送信すると欄が空になるページ（配布版でも確かめられるように、ブラウザでも試す）
+    open('data:text/html,' + encodeURIComponent('<meta name=viewport content=width=device-width><input id=f style=font-size:40px;margin-top:20px;width:90%><p><button style=font-size:40px;width:90%;height:90px onclick="f.value=String();f.focus()">OK</button>').replaceAll("'", '%27')); tapField(); use('ja_flick');
+    type('かさ'); check('ページの中の未確定', 'かさ'); { const b = fields()[0].match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/); sh(`input tap ${W >> 1} ${+b[4] + Math.round(85 * density)}`); sleep(900); } check('ページのボタンで空になる', ''); shot('page_send'); type('た'); check('空になった後の入力', 'た'); type('{enter}');
     at = ''; sh(`am force-stop ${app.split('/')[0]}`);
   },
   panels() {
@@ -172,6 +175,18 @@ const tests = {
     type('しんきんこうそく{space}{enter}'); check('持ち上げた位置で入力', '心筋梗塞'); shot('predictions');
     bar(48); shot('menu'); bar(38); sh(`input tap ${W / 2 | 0} ${bottom - Math.round((130 + gap) * density)}`); sleep(300); check('予測からメニューへ', /^心筋梗塞\p{Extended_Pictographic}/u);
   },
+};
+// 未確定のまま送信して入力欄が空になったとき、前の文字が次の入力に混ざらないか（空にする方法ごとに。restart は文字が変わるたびに入力欄をつなぎ直すアプリ）
+for (const mode of ['set', 'clear', 'compose', 'web', 'restart']) tests['send_' + mode] = () => {
+  if (!debug) return;
+  const ui = () => { for (let i = 0; i < 4; i++) { if (/dumped to/.test(sh('rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml 2>&1'))) break; sleep(400); } return sh('cat /sdcard/u.xml'); };
+  const center = b => [(+b[1] + +b[3]) >> 1, (+b[2] + +b[4]) >> 1], sent = () => ui().match(/text="(済:[^"]*)"/)?.[1] ?? '';
+  start(); sh(`am start -W -n ${PKG}/.ChatActivity --es mode ${mode}`); sleep(1500); tapField(); use('ja_flick');
+  const [bx, by] = center(ui().match(/<node[^>]*text="送信"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/));
+  const send = () => { sh(`input tap ${bx} ${by}`); sleep(700); };
+  type('かさ'); check('送信前', 'かさ'); send(); shot('send_' + mode); check('未確定の文も送信される', '済:かさ', sent());
+  type('た'); check('未確定で送信した後', 'た'); type('な'); check('続けて入力', 'たな');
+  type('{space}'); const w = field(); send(); check('変換中に送信', '済:' + w, sent()); type('は'); check('変換中に送信した後', 'は'); type('{enter}'); check('確定', 'は');
 };
 for (const [n, f] of Object.entries(tests)) if (!only || only.split(',').includes(n)) { try { f(); } catch (e) { bad++; console.log('NG  ' + n + ': ' + e.message); shot('error_' + n); } }
 const crash = sh('logcat -d -b crash').trim(); if (crash.includes(PKG)) { bad++; console.log(crash.slice(0, 3000)); }

@@ -38,6 +38,8 @@ class KeyboardService : InputMethodService(), KeysView.Host {
     private var root: KeyboardRoot? = null
     private var state = EngineState.EMPTY
     private var selected = -1            // 変換キーで選択中の候補
+    private var shown = ""               // 入力欄に出している未確定の文字
+    private var last = ""                // その1つ前の文字
     private var japanese = true
     private var page = "main"            // main / num / sym / sym2
     private var shift = 0                // 0:小文字 1:次の1文字だけ大文字 2:大文字固定
@@ -100,14 +102,37 @@ class KeyboardService : InputMethodService(), KeysView.Host {
         secret = password || info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
         url = text && variation == InputType.TYPE_TEXT_VARIATION_URI
         direct = password || numeric || cls == InputType.TYPE_NULL || (text && variation in setOf(InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS))
-        if (!restarting) { engine.clear(); engine.resetContext(); selected = -1; adjusting = false; dismissed = false; root?.showPanel(null) }
+        if (!restarting) { engine.clear(); shown = ""; engine.resetContext(); selected = -1; adjusting = false; dismissed = false; root?.showPanel(null) }
+        else if (engine.composing) resume()
         if (!direct) { japanese = kept ?: japanese; kept = null } else if (!numeric && kept == null) { kept = japanese; japanese = false }
         page = if (numeric) "num" else "main"
         shift = 0; applySettings(); autoCapitalize(); refresh()
     }
 
+    /**
+     * 入力中に、アプリが入力欄をつなぎ直した。送信ボタンで欄を空にしたときもここに来る。
+     * 未確定の文字が残っていれば続きから打てるようにし、消えていれば捨てる（捨てないと、次に打った文字の前に入ってしまう）
+     */
+    private fun resume() {
+        val ic = currentInputConnection; val t = ic?.getExtractedText(ExtractedTextRequest(), 0)
+        if (t?.text == null) { if (remains() == false) discard(); return }
+        fun ends(s: String) = s.isNotEmpty() && t.selectionStart == t.selectionEnd && t.selectionEnd >= s.length && t.text.startsWith(s, t.selectionEnd - s.length)
+        // つなぎ直しの直前に打った分は、入力欄に届いていないことがある。そのときは1つ前の文字が残っている
+        val now = if (ends(shown)) shown else if (ends(last)) last else return discard()
+        // つなぎ直すと未確定の印が外れることがあるので付け直す（付けないと、次に打ったときに同じ文字が二重に入る）
+        val end = t.startOffset + t.selectionEnd
+        ic.setComposingRegion(end - now.length, end)
+        if (now != shown) showComposing()
+    }
+
+    /** 未確定の文字が、入力欄のカーソルの前に残っているか。読み取れない入力欄では null */
+    private fun remains(): Boolean? = currentInputConnection?.getTextBeforeCursor(shown.length, 0)?.let { it.toString() == shown }
+
+    /** 未確定の文字を、入力欄はそのままにしてキーボード側だけ忘れる */
+    private fun discard() { engine.clear(); selected = -1; shown = ""; currentInputConnection?.finishComposingText(); engine.resetContext() }
+
     override fun onFinishInputView(finishing: Boolean) {
-        if (engine.composing) { engine.clear(); currentInputConnection?.finishComposingText() }
+        if (engine.composing) { engine.clear(); shown = ""; currentInputConnection?.finishComposingText() }
         selected = -1; engine.save(); super.onFinishInputView(finishing)
     }
 
@@ -159,7 +184,7 @@ class KeyboardService : InputMethodService(), KeysView.Host {
         lastEdit = SystemClock.uptimeMillis()
         val s = engine.state(); state = s
         val pick = s.candidates.getOrNull(selected)
-        val shown = if (pick != null) pick.text + s.text.drop(pick.consumed) else s.text
+        last = shown; shown = if (pick != null) pick.text + s.text.drop(pick.consumed) else s.text
         if (shown.isEmpty()) { ic.setComposingText("", 1); ic.finishComposingText() } else {
             val span = SpannableString(shown)
             span.setSpan(UnderlineSpan(), 0, shown.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE or Spanned.SPAN_COMPOSING)
@@ -172,7 +197,7 @@ class KeyboardService : InputMethodService(), KeysView.Host {
 
     private fun commit(s: String) {
         lastEdit = SystemClock.uptimeMillis()
-        currentInputConnection?.commitText(s, 1)
+        currentInputConnection?.commitText(s, 1); shown = ""
     }
 
     private fun pick(i: Int) {
@@ -355,7 +380,7 @@ class KeyboardService : InputMethodService(), KeysView.Host {
         val text = engine.undo()
         if (text.isEmpty()) return
         ic.beginBatchEdit()
-        if (had.isNotEmpty()) { ic.setComposingText("", 1); ic.finishComposingText() }
+        if (had.isNotEmpty()) { ic.setComposingText("", 1); ic.finishComposingText(); shown = "" }
         if (ic.getTextBeforeCursor(text.length, 0)?.toString() == text) { ic.deleteSurroundingText(text.length, 0); showComposing() }
         else { engine.clear(); refresh() }
         ic.endBatchEdit()
@@ -372,10 +397,9 @@ class KeyboardService : InputMethodService(), KeysView.Host {
     override fun onUpdateSelection(os: Int, oe: Int, ns: Int, ne: Int, cs: Int, ce: Int) {
         super.onUpdateSelection(os, oe, ns, ne, cs, ce)
         if (engine.composing) {
-            if (ce >= 0 && (ns != ce || ne != ce) || ce < 0 && currentInputConnection?.getTextBeforeCursor(state.text.length + 40, 0)?.let { b -> state.text.isNotEmpty() && selected < 0 && !b.endsWith(state.text) } == true) {
-                // 利用者がカーソルを動かした、またはアプリが文字を消した
-                engine.clear(); selected = -1; currentInputConnection?.finishComposingText(); engine.resetContext(); refresh()
-            }
+            // 利用者がカーソルを動かした、またはアプリが文字を消した
+            // Webページでは、この時点で中身を読み取れないことがある。そのときは、カーソルが未確定の文字より前へ戻ったかで見分ける
+            if (if (ce >= 0) ns != ce || ne != ce else !(remains() ?: (ns >= shown.length || ns >= os))) { discard(); refresh() }
         } else if (SystemClock.uptimeMillis() - lastEdit > 400) { engine.resetContext(); refresh(); autoCapitalize() }
     }
 
