@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Insets as Margins
 import android.graphics.RectF
 import android.inputmethodservice.InputMethodService
 import android.media.AudioManager
@@ -49,6 +50,7 @@ class KeyboardService : InputMethodService(), KeysView.Host {
     private var secret = false           // 学習・履歴を残さない欄
     private var adjusting = false        // 位置と高さを調節中
     private var dismissed = false        // 次の語の予測をたたんで、メニューを出している
+    private val margins = HashMap<Int, Margins>()   // 画面の向きごとの、ナビゲーションバーなどの分の余白
     private var loadedDictionary = -1
     private var lastEdit = 0L
     private var lastTap: Pair<Key, Long>? = null
@@ -80,10 +82,19 @@ class KeyboardService : InputMethodService(), KeysView.Host {
 
     override fun onCreateInputView(): View {
         val r = KeyboardRoot(this, this, ::pick, ::hold, ::toggleExpanded, { requestHideSelf(0) })
-        r.setOnApplyWindowInsetsListener { _, i ->
-            // 古いOSでは IME のウィンドウがナビゲーションバーの上に置かれるので余白は不要
-            if (Build.VERSION.SDK_INT >= 35) i.getInsets(WindowInsets.Type.navigationBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.tappableElement()).let { r.setPadding(it.left, 0, it.right, it.bottom) }
-            i
+        // 古いOSでは IME のウィンドウがナビゲーションバーの上に置かれるので余白は不要
+        if (Build.VERSION.SDK_INT >= 35) {
+            // 画面を回すと作り直され、余白はウィンドウの大きさが決まった後に届く。同じ向きで前に届いた余白から始めて、開いた直後のずれを防ぐ
+            val side = resources.configuration.orientation
+            fun pad(p: Margins) = r.setPadding(p.left, 0, p.right, p.bottom)
+            margins[side]?.let(::pad)
+            r.setOnApplyWindowInsetsListener { _, i ->
+                val p = i.getInsets(WindowInsets.Type.navigationBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.tappableElement())
+                if (p.left != r.paddingLeft || p.right != r.paddingRight || p.bottom != r.paddingBottom) {
+                    pad(p); r.post { r.requestLayout() }  // ウィンドウの大きさも決め直す（しないと、次に打つまで低い位置のままになる）
+                }
+                margins[side] = p; i
+            }
         }
         root = r; applySettings(); refresh()
         return r

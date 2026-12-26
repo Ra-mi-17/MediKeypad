@@ -19,6 +19,7 @@ function measure() {
   density = +sh('wm density').match(/(\d+)\s*$/)[1] / 160;
   const nav = sh('dumpsys window').match(/type=(?:navigationBars|ITYPE_NAVIGATION_BAR),? frame=\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
   bottom = nav && +nav[1] === 0 && +nav[2] > 0 ? +nav[2] : +size[2]; gap = 0;
+  if (/mImeDrawsImeNavBar=true/.test(sh('dumpsys input_method'))) bottom = Math.min(bottom, +size[2] - Math.round(48 * density));   // ジェスチャー操作では、キーボード切り替えボタンの段がキーの下に付く
   if (+sh('getprop ro.build.version.sdk') < 35) bottom = +size[2] - Math.round(48 * density);   // 古いOSのキーボードの下には、標準の高さのバーが付く
 }
 const use = n => { layout = layouts[n]; };
@@ -174,6 +175,17 @@ const tests = {
     for (let i = 0; i < 5; i++) { bar(90); gap += 8; } shot('adjust_up'); bar(150); gap -= 8; bar(30); shot('raised');
     type('しんきんこうそく{space}{enter}'); check('持ち上げた位置で入力', '心筋梗塞'); shot('predictions');
     bar(48); shot('menu'); bar(38); sh(`input tap ${W / 2 | 0} ${bottom - Math.round((130 + gap) * density)}`); sleep(300); check('予測からメニューへ', /^心筋梗塞\p{Extended_Pictographic}/u);
+  },
+  rotate() {   // 画面を回した後に開いたとき、1文字打つ前と後で、キーボードの位置が変わらないか
+    const turn = n => { sh(`settings put system accelerometer_rotation 0; settings put system user_rotation ${n}`); sleep(1800); };
+    const frame = () => sh('dumpsys window InputMethod').match(/ frame=(\[-?\d+,(-?\d+)\]\[-?\d+,-?\d+\])/), hide = () => { sh('input keyevent 111'); sleep(600); };
+    const same = name => {
+      tapField(); shot('rotate_' + name); const a = frame(); sh(`input tap ${W >> 1} ${+a[2] + Math.round(64 * density)}`); sleep(700);
+      check(name + ': 打っても位置が変わらない', a[1], frame()[1]); check(name + ': 1文字入る', /^[ぁ-ん]+$/); sh('input keyevent 67'); hide();
+    };
+    try {
+      start(); hide(); turn(1); turn(0); same('横から縦に戻して開く'); turn(1); same('横で開く'); turn(3); same('逆向きの横で開く'); turn(0); same('もう一度縦で開く');
+    } finally { turn(0); }
   },
 };
 // 未確定のまま送信して入力欄が空になったとき、前の文字が次の入力に混ざらないか（空にする方法ごとに。restart は文字が変わるたびに入力欄をつなぎ直すアプリ）
