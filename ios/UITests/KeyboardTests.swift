@@ -135,6 +135,34 @@ final class KeyboardTests: XCTestCase {
         tap(app, "enter"); if e("mk-item-メニュー").exists { e("mk-item-メニュー").tap(); sleep(1) }
         e("mk-item-絵文字").tap(); sleep(1); XCTAssertLessThan(distance(colors([bar.maxY + 100])[0], closed[0]), 8); shot("photo_emoji")
     }
+    /// 未確定のまま送信して入力欄が空になったとき、前の文字が次の入力に混ざらないか
+    private func chat(_ mode: String) {
+        enableKeyboard(launch())
+        let app = launch("-mkChat", mode), f = app.descendants(matching: .any)["chat"].firstMatch; focus(app, key: "mk-あ", f)
+        func text() -> String { sleep(1); let v = f.value as? String ?? ""; return v == "本文" ? "" : v }
+        func send(_ want: String) { app.buttons["送信"].firstMatch.tap(); sleep(1); XCTAssertTrue(app.staticTexts["済:" + want].exists, "\(mode) 送信した文: \(want)\n" + app.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " / ")) }
+        tap(app, "か", "さ"); XCTAssertEqual(text(), "かさ", mode); send("かさ"); shot("chat_" + mode); XCTAssertEqual(text(), "", mode)
+        tap(app, "た"); XCTAssertEqual(text(), "た", mode); tap(app, "な"); XCTAssertEqual(text(), "たな", mode)
+        tap(app, "space"); send(text()); tap(app, "は"); XCTAssertEqual(text(), "は", mode)              // 変換中に送信
+        tap(app, "enter", "ま", "enter"); XCTAssertEqual(text(), "はま", mode); tap(app, "や"); send("はまや"); tap(app, "ら"); XCTAssertEqual(text(), "ら", mode)   // 確定した文に続く未確定
+        tap(app, "ら"); app.buttons["送信"].firstMatch.tap(); sleep(1); tap(app, "か", "enter"); XCTAssertEqual(text(), "か", mode)   // 打ってすぐ送信
+        shot("chat_done_" + mode)
+    }
+    func test3ChatSwiftUI() { chat("swiftui") }
+    func test3ChatTextView() { chat("textview") }
+    func test3ChatTextField() { chat("textfield") }
+    /// Webページ: 送信ボタンを押すとキーボードが閉じる。欄を押し直して入力する。
+    /// （キーボードを開いたまま欄を空にするページでは、iOSがキーボードに何も知らせず、その後の入力も欄に入らないため、ここでは試せない）
+    func test3ChatWeb() {
+        enableKeyboard(launch())
+        let app = launch("-mkChat", "web"), f = app.webViews.textViews.firstMatch
+        func text() -> String { sleep(1); return f.value as? String ?? "" }
+        for (keys, want) in [(["か", "さ"], "かさ"), (["た", "な"], "たな")] {
+            focus(app, key: "mk-あ", f); for k in keys { tap(app, k) }
+            XCTAssertEqual(text(), want); app.buttons["送信"].firstMatch.tap(); sleep(2); XCTAssertTrue(app.staticTexts["済:" + want].exists); XCTAssertEqual(text(), "")
+        }
+        focus(app, key: "mk-あ", f); tap(app, "は"); XCTAssertEqual(text(), "は"); tap(app, "enter"); XCTAssertEqual(text(), "は"); shot("chat_done_web")
+    }
     func test2Romaji() {
         let app = launch("-mkLayout", "qwerty"); enableKeyboard(app); focus(app, key: "mk-q")
         for c in "kouketuatu" { tap(app, String(c)) }

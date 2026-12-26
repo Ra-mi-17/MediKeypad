@@ -7,6 +7,39 @@ struct WebField: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView { let v = WKWebView(); v.loadHTMLString("<meta name=viewport content='width=device-width'><textarea aria-label=web rows=4 style='width:90%;font-size:24px'></textarea><input type=url aria-label=url style='width:90%;font-size:24px'>", baseURL: nil); return v }
     func updateUIView(_ v: WKWebView, context: Context) {}
 }
+
+/// 自動テスト用: 送信すると入力欄を空にする、チャットのような画面。空にする方法で、キーボードへの伝わり方が変わる
+struct ChatTest: View {
+    let mode: String
+    @State private var text = ""
+    @State private var sent = ""
+    @State private var field: UIView?
+    var body: some View {
+        VStack(spacing: 20) {
+            if mode == "web" { ChatWeb() } else {
+                if mode == "swiftui" { TextField("本文", text: $text, axis: .vertical).textFieldStyle(.roundedBorder).accessibilityIdentifier("chat") }
+                else { ChatField(multiline: mode == "textview", made: { v in DispatchQueue.main.async { field = v } }).frame(height: 60).border(.gray) }
+                Button("送信") {
+                    if let v = field as? UITextView { sent = v.text; v.text = "" } else if let v = field as? UITextField { sent = v.text ?? ""; v.text = "" } else { sent = text; text = "" }
+                }
+                Text("済:" + sent).accessibilityIdentifier("sent")
+                Spacer()
+            }
+        }.padding()
+    }
+}
+struct ChatField: UIViewRepresentable {
+    let multiline: Bool, made: (UIView) -> Void
+    func makeUIView(context: Context) -> UIView {
+        let v: UIView = multiline ? UITextView() : UITextField()
+        (v as? UITextView)?.font = .systemFont(ofSize: 24); v.accessibilityIdentifier = "chat"; made(v); return v
+    }
+    func updateUIView(_ v: UIView, context: Context) {}
+}
+struct ChatWeb: UIViewRepresentable {
+    func makeUIView(context: Context) -> WKWebView { let v = WKWebView(); v.loadHTMLString("<meta name=viewport content='width=device-width'><textarea id=f aria-label=chat rows=2 style='width:90%;font-size:24px'></textarea><p><button style='font-size:24px' onclick='s.textContent=\"済:\"+f.value;f.value=\"\"'>送信</button><p id=s style='font-size:24px'>済:", baseURL: nil); return v }
+    func updateUIView(_ v: WKWebView, context: Context) {}
+}
 #endif
 
 /// 設定の変更を保存し、画面に反映する
@@ -42,7 +75,8 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("-mkWeb") { WebField() } else { list }
+            let a = ProcessInfo.processInfo.arguments
+            if a.contains("-mkWeb") { WebField() } else if let i = a.firstIndex(of: "-mkChat"), a.indices.contains(i + 1) { ChatTest(mode: a[i + 1]) } else { list }
             #else
             list
             #endif

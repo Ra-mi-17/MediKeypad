@@ -20,6 +20,8 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
     private var dismissed = false        // 次の語の予測をたたんで、メニューを出している
     private var marked = false           // 入力欄に未確定文字列を出しているか
     private var shown = "", contextAtStart = ""
+    private var seen = false, seenText = false   // 未確定の文字が入力欄に入ったのを、キーボードから確かめられたか
+    private var rechecking = false
     private var settling = false         // unmarkText が入力欄に反映されるのを待っている
     private var edits: [(settle: Bool, run: () -> Void)] = []
     private var stamps: [Date] = []
@@ -159,7 +161,7 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
     /// 未確定文字列を入力欄に反映する
     private func showComposing() {
         guard let e = engine else { return }
-        if !marked { contextAtStart = proxy.documentContextBeforeInput ?? "" }
+        if marked { observe() } else { contextAtStart = proxy.documentContextBeforeInput ?? ""; seen = false; seenText = false }
         lastEdit = Date(); state = e.state
         let pick = state.candidates.indices.contains(selected) ? state.candidates[selected] : nil
         let raw = state.text as NSString
@@ -180,6 +182,7 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
 
     private func pick(_ i: Int) {
         if adjusting { Self.adjustments[i].act(self); return }
+        if dropIfErased() { return }
         if menu { Self.menu[i].act(self); refresh(); return }
         if composing { feedback(); choose(i) } else if i == 0 { dismissed = true; refresh() } else { feedback(); choose(i - 1) }
     }
@@ -250,7 +253,7 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
     private func moveCursor(_ n: Int) { edit { [unowned self] in proxy.adjustTextPosition(byCharacterOffset: n) }; if !settling { lastEdit = .distantPast } }
 
     func key(_ k: Key, _ dir: Int, repeated: Bool) {
-        dismissed = false
+        dismissed = false; dropIfErased()
         switch k.action {
         case "": character(k, dir); return
         case "backspace": if dir == 1 { deleteLine() } else { backspace() }
@@ -328,12 +331,36 @@ final class KeyboardViewController: UIInputViewController, KeysHost {
     override func textDidChange(_ t: UITextInput?) { super.textDidChange(t); moved() }
     override func selectionDidChange(_ t: UITextInput?) { super.selectionDidChange(t); moved() }
     private func moved() {
-        guard root != nil, Date().timeIntervalSince(lastEdit) > 0.4 else { return }
+        guard root != nil else { return }
+        observe()
+        guard Date().timeIntervalSince(lastEdit) > 0.4 else {
+            // 自分の入力による変化と見分けられないので、少し後で確かめる（打ってすぐ送信ボタンを押したとき）
+            if composing && !rechecking { rechecking = true; DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in self?.rechecking = false; self?.dropIfErased() } }
+            return
+        }
         if composing {
             // 利用者がカーソルを動かした、またはアプリが文字を消した
             let b = proxy.documentContextBeforeInput ?? ""
-            if !b.hasSuffix(shown) && b != contextAtStart { finishComposing(); engine?.resetContext(); refresh() }
+            if !b.hasSuffix(shown) && b != contextAtStart || erased { drop() }
         } else { engine?.resetContext(); refresh(); autoCapitalize() }
+    }
+    private func observe() {
+        guard marked, !shown.isEmpty else { return }
+        let b = proxy.documentContextBeforeInput ?? ""
+        if b != contextAtStart && b.hasSuffix(shown) { seen = true }
+        if proxy.hasText { seenText = true }
+    }
+    /// 送信ボタンなどで、アプリが未確定の文字ごと入力欄を空にしたか。
+    /// 未確定の文字をキーボードに見せない入力欄もあるので、一度は見えたものがなくなったときだけ、消えたとみなす
+    private var erased: Bool {
+        let b = proxy.documentContextBeforeInput ?? ""
+        return seen && !b.hasSuffix(shown) && (b.isEmpty || b == contextAtStart) || seenText && !proxy.hasText
+    }
+    /// 消えた文字を忘れる（忘れないと、次に打った文字の前に入ってしまう）
+    private func drop() { finishComposing(); engine?.resetContext(); refresh() }
+    @discardableResult private func dropIfErased() -> Bool {
+        guard composing, marked, !settling, Date().timeIntervalSince(lastEdit) > 0.4, erased else { return false }
+        drop(); return true
     }
 
     // ---- パネル ----
